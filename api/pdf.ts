@@ -25,7 +25,9 @@ export async function POST(request: Request): Promise<Response> {
     zohar: String(body.zohar === true),
     tfilot: String(body.tfilot === true),
   });
-  if (typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date)) {
+  if (typeof body.hdate === 'string' && /^\d{1,4}-\d{1,2}-\d{1,2}$/.test(body.hdate)) query.set('hdate', body.hdate);
+  // Older copies of the site still send the civil date.
+  else if (typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date)) {
     query.set('date', body.date);
     query.set('sunset', String(body.sunset === true));
   }

@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { useState, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { formatHebrew, nextAzkara, toHebrew } from './hebrewDate';
+import { formatHebrew, isLeapYear, longestMonth, monthName, monthsOf, needsYear, nextAzkara, readHebrew, toGematria, toGregorian, toHebrew } from './hebrewDate';
 import './App.css';
 
 // Names are written in Hebrew: letters, vowels, spaces and the marks used in names (' " - and so on).
@@ -33,6 +33,11 @@ export default function App() {
   const [isMobile, setIsMobile] = useState(false);
   const [isMakingPdf, setIsMakingPdf] = useState(false);
 
+  const [isDateOpen, setIsDateOpen] = useState(false);
+  const [calendar, setCalendar] = useState<'hebrew' | 'civil'>('hebrew');
+  const [hebDay, setHebDay] = useState('');
+  const [hebMonth, setHebMonth] = useState('');
+  const [hebYear, setHebYear] = useState('');
   const [calcDay, setCalcDay] = useState('');
   const [calcMonth, setCalcMonth] = useState('');
   const [calcYear, setCalcYear] = useState('');
@@ -98,11 +103,17 @@ export default function App() {
       setIncludeNeshama(params.get('neshama') === 'true');
       setIncludeZohar(params.get('zohar') === 'true');
       setIncludeTfilot(params.get('tfilot') === 'true');
+      const [, hYear = '', hMonth = '', hDay = ''] = /^(\d{1,4})-(\d{1,2})-(\d{1,2})$/.exec(params.get('hdate') || '') || [];
+      setHebYear(Number(hYear) ? hYear : '');
+      setHebMonth(hMonth);
+      setHebDay(hDay);
+      // Links made before the Hebrew dates carry the civil date.
       const [, year = '', month = '', day = ''] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.get('date') || '') || [];
       setCalcYear(year);
       setCalcMonth(month && String(Number(month)));
       setCalcDay(day && String(Number(day)));
       setAfterSunset(params.get('sunset') === 'true');
+      setCalendar(year && !hDay ? 'civil' : 'hebrew');
       setIsGenerated(true);
     };
     readAddress();
@@ -123,14 +134,15 @@ export default function App() {
       return;
     }
     setNameError('');
-    if (isDateStarted && !typedDate) {
-      setDateError('התאריך לא מלא או לא תקין. אפשר לתקן אותו, או למחוק ולהמשיך בלי תאריך.');
+    if (isDateStarted && !death) {
+      setIsDateOpen(true);
+      setDateError(isYearMissing ? '' : 'התאריך לא מלא או לא תקין. אפשר לתקן אותו, או להסיר ולהמשיך בלי תאריך.');
       return;
     }
     setDateError('');
     setName(name.trim());
     setIsGenerated(true);
-    const newUrl = `${window.location.pathname}?name=${encodeURIComponent(name.trim())}&gender=${gender}&neshama=${includeNeshama}&zohar=${includeZohar}&tfilot=${includeTfilot}&nusach=${nusach}${dateParam && `&date=${dateParam}&sunset=${afterSunset}`}`;
+    const newUrl = `${window.location.pathname}?name=${encodeURIComponent(name.trim())}&gender=${gender}&neshama=${includeNeshama}&zohar=${includeZohar}&tfilot=${includeTfilot}&nusach=${nusach}${dateParam && `&hdate=${dateParam}`}`;
     window.history.pushState({ path: newUrl }, '', newUrl);
   };
 
@@ -181,7 +193,7 @@ export default function App() {
       const response = await fetch('/api/pdf', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, gender, nusach, neshama: includeNeshama, zohar: includeZohar, tfilot: includeTfilot, date: dateParam, sunset: afterSunset })
+        body: JSON.stringify({ name, gender, nusach, neshama: includeNeshama, zohar: includeZohar, tfilot: includeTfilot, hdate: dateParam })
       });
       if (!response.ok) throw new Error(`PDF failed: ${response.status}`);
       const url = URL.createObjectURL(await response.blob());
@@ -216,11 +228,14 @@ export default function App() {
   }, []);
 
   const typedDate = readDate(calcDay, calcMonth, calcYear);
-  const isDateStarted = !!(calcDay || calcMonth || calcYear);
+  // The Hebrew day begins at sunset.
+  const civilAsHebrew = typedDate && toHebrew(new Date(typedDate.getFullYear(), typedDate.getMonth(), typedDate.getDate() + (afterSunset ? 1 : 0)));
+  const chosenHebrew = readHebrew(Number(hebDay), Number(hebMonth), Number(hebYear), new Date());
+  const death = calendar === 'hebrew' ? chosenHebrew : civilAsHebrew;
+  const isDateStarted = calendar === 'hebrew' ? !!(hebDay || hebMonth || hebYear) : !!(calcDay || calcMonth || calcYear);
+  const isYearMissing = calendar === 'hebrew' && !!hebDay && !hebYear && needsYear(Number(hebMonth), Number(hebDay));
   let passing: { hebrew: string; next: string; nextGregorian: string; isToday: boolean; adarNote: boolean } | null = null;
-  if (typedDate) {
-    // The Hebrew day begins at sunset.
-    const death = toHebrew(new Date(typedDate.getFullYear(), typedDate.getMonth(), typedDate.getDate() + (afterSunset ? 1 : 0)));
+  if (death) {
     const azkara = nextAzkara(death, new Date());
     passing = {
       hebrew: formatHebrew(death),
@@ -230,7 +245,48 @@ export default function App() {
       adarNote: azkara.adarCustomDiffers,
     };
   }
-  const dateParam = typedDate ? `${calcYear}-${calcMonth.padStart(2, '0')}-${calcDay.padStart(2, '0')}` : '';
+  const dateParam = death ? `${death.year}-${death.month}-${death.day}` : '';
+
+  const chooseHebrew = (day: string, month: string, year: string) => {
+    if (Number(month) >= 12 && year !== hebYear) {
+      const isLeap = !!year && isLeapYear(Number(year)), wasLeap = !!hebYear && isLeapYear(Number(hebYear));
+      if (!isLeap) month = '12';
+      else if (!wasLeap) month = ''; // two Adars that year: ask which one
+    }
+    if (month && Number(day) > longestMonth(Number(year), Number(month))) day = '';
+    setHebDay(day);
+    setHebMonth(month);
+    setHebYear(year);
+    setDateError('');
+  };
+
+  const switchCalendar = (to: 'hebrew' | 'civil') => {
+    if (to === calendar) return;
+    if (to === 'hebrew' && civilAsHebrew) {
+      setHebDay(String(civilAsHebrew.day));
+      setHebMonth(String(civilAsHebrew.month));
+      setHebYear(String(civilAsHebrew.year));
+    }
+    if (to === 'civil' && chosenHebrew?.year) {
+      const date = toGregorian(chosenHebrew);
+      const isTonight = date > new Date();
+      if (isTonight) date.setDate(date.getDate() - 1);
+      setCalcDay(String(date.getDate()));
+      setCalcMonth(String(date.getMonth() + 1));
+      setCalcYear(String(date.getFullYear()));
+      setAfterSunset(isTonight);
+    }
+    setCalendar(to);
+    setDateError('');
+  };
+
+  const clearDate = () => {
+    for (const set of [setHebDay, setHebMonth, setHebYear, setCalcDay, setCalcMonth, setCalcYear, setDateError]) set('');
+    setAfterSunset(false);
+    setIsDateOpen(false);
+  };
+  const thisHebrewYear = toHebrew(new Date()).year;
+  const hebrewYears = Array.from({ length: thisHebrewYear - 5559 }, (_, i) => thisHebrewYear - i);
   const passedOn = gender === 'female' ? 'נפטרה' : 'נפטר';
 
   const mapLetter = (char: string) => {
@@ -518,25 +574,6 @@ export default function App() {
                 <option value="shami">שאמי</option><option value="baladi">בלדי</option>
               </select>
             </div>
-            <fieldset style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
-              <legend style={{ padding: 0, marginBottom: '8px', color: theme.primary, fontWeight: 600 }}>תאריך הפטירה הלועזי (לא חובה)</legend>
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <div style={{ flex: 1, minWidth: 0 }}><label htmlFor="day" style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>יום</label><input id="day" type="number" inputMode="numeric" min="1" max="31" value={calcDay} onChange={(e) => { setCalcDay(e.target.value); setDateError(''); }} style={{ width: '100%', padding: '14px 10px', fontSize: '16px', borderRadius: '8px', border: `1px solid ${dateError ? '#c53030' : '#cbd5e0'}`, backgroundColor: '#f8fafc', color: theme.text, boxSizing: 'border-box', fontFamily: theme.uiFont }} /></div>
-                <div style={{ flex: 1.6, minWidth: 0 }}><label htmlFor="month" style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>חודש</label><select id="month" value={calcMonth} onChange={(e) => { setCalcMonth(e.target.value); setDateError(''); }} style={{ width: '100%', padding: '14px 10px', fontSize: '16px', borderRadius: '8px', border: `1px solid ${dateError ? '#c53030' : '#cbd5e0'}`, backgroundColor: '#f8fafc', color: theme.text, boxSizing: 'border-box', fontFamily: theme.uiFont }}><option value="">בחר...</option><option value="1">ינואר</option><option value="2">פברואר</option><option value="3">מרץ</option><option value="4">אפריל</option><option value="5">מאי</option><option value="6">יוני</option><option value="7">יולי</option><option value="8">אוגוסט</option><option value="9">ספטמבר</option><option value="10">אוקטובר</option><option value="11">נובמבר</option><option value="12">דצמבר</option></select></div>
-                <div style={{ flex: 1.2, minWidth: 0 }}><label htmlFor="year" style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>שנה</label><input id="year" type="number" inputMode="numeric" min="1800" value={calcYear} onChange={(e) => { setCalcYear(e.target.value); setDateError(''); }} style={{ width: '100%', padding: '14px 10px', fontSize: '16px', borderRadius: '8px', border: `1px solid ${dateError ? '#c53030' : '#cbd5e0'}`, backgroundColor: '#f8fafc', color: theme.text, boxSizing: 'border-box', fontFamily: theme.uiFont }} /></div>
-              </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: theme.primary, fontWeight: 600, fontSize: '1.05rem', marginTop: '12px' }}>
-                <input type="checkbox" checked={afterSunset} onChange={(e) => setAfterSunset(e.target.checked)} style={{ width: '18px', height: '18px', cursor: 'pointer' }} />
-                הפטירה הייתה לאחר השקיעה
-              </label>
-              <p role="alert" style={{ color: '#c53030', fontSize: '0.95rem', fontWeight: 600, marginTop: dateError ? '6px' : 0 }}>{dateError}</p>
-              {passing && (
-                <div id="date-result" role="status" style={{ marginTop: '14px', padding: '14px', backgroundColor: '#f0f4f8', border: `1px solid ${theme.primary}`, borderRadius: '8px', color: theme.primary, textAlign: 'center' }}>
-                  <div style={{ fontSize: '1.35rem', fontWeight: 800 }}>{passing.hebrew}</div>
-                  <NextAzkara />
-                </div>
-              )}
-            </fieldset>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: theme.primary, fontWeight: 600, fontSize: '1.1rem' }}>
                 <input type="checkbox" checked={includeNeshama} onChange={(e) => setIncludeNeshama(e.target.checked)} style={{ width: '18px', height: '18px', cursor: 'pointer' }} />
@@ -550,6 +587,69 @@ export default function App() {
                 <input type="checkbox" checked={includeTfilot} onChange={(e) => setIncludeTfilot(e.target.checked)} style={{ width: '18px', height: '18px', cursor: 'pointer' }} />
                 להוסיף תפילת מנחה וערבית
               </label>
+            </div>
+            <div className="date-box">
+              <div className="date-line">
+                <button type="button" className="date-toggle" aria-expanded={isDateOpen} aria-controls="date-panel" onClick={() => setIsDateOpen(!isDateOpen)}>
+                  <span className="date-sign" aria-hidden="true">{isDateOpen ? '−' : passing ? '✓' : '+'}</span>
+                  {passing && !isDateOpen ? <span>תאריך הפטירה: <strong>{passing.hebrew}</strong></span> : <span>{isDateOpen ? 'תאריך הפטירה' : 'הוספת תאריך פטירה (לא חובה)'}</span>}
+                </button>
+                {isDateStarted && <button type="button" className="date-clear" aria-label="הסרת התאריך" onClick={clearDate}>הסר</button>}
+              </div>
+              {isDateOpen && (
+                <div id="date-panel" className="date-panel" role="group" aria-label="תאריך הפטירה">
+                  <div className="date-tabs" role="group" aria-label="לוח שנה">
+                    <button type="button" aria-pressed={calendar === 'hebrew'} onClick={() => switchCalendar('hebrew')}>עברי</button>
+                    <button type="button" aria-pressed={calendar === 'civil'} onClick={() => switchCalendar('civil')}>לועזי</button>
+                  </div>
+                  {calendar === 'hebrew' ? (
+                    <>
+                      <div className="date-fields">
+                        <label>יום
+                          <select id="heb-day" value={hebDay} aria-invalid={!!dateError} onChange={(e) => chooseHebrew(e.target.value, hebMonth, hebYear)}>
+                            <option value="">בחר</option>
+                            {Array.from({ length: hebMonth ? longestMonth(Number(hebYear), Number(hebMonth)) : 30 }, (_, i) => <option key={i} value={i + 1}>{toGematria(i + 1)}</option>)}
+                          </select>
+                        </label>
+                        <label>חודש
+                          <select id="heb-month" value={hebMonth} aria-invalid={!!dateError} onChange={(e) => chooseHebrew(hebDay, e.target.value, hebYear)}>
+                            <option value="">בחר</option>
+                            {monthsOf(Number(hebYear)).map((m) => <option key={m} value={m}>{monthName(Number(hebYear), m)}</option>)}
+                          </select>
+                        </label>
+                        <label>שנה
+                          <select id="heb-year" value={hebYear} aria-invalid={!!dateError || isYearMissing} onChange={(e) => chooseHebrew(hebDay, hebMonth, e.target.value)}>
+                            <option value="">לא חובה</option>
+                            {hebrewYears.map((y) => <option key={y} value={y}>{toGematria(y)}</option>)}
+                          </select>
+                        </label>
+                      </div>
+                      {isYearMissing && <p className="date-hint" role="status">בתאריך הזה מועד האזכרה תלוי בשנה, ולכן צריך לבחור גם שנה.</p>}
+                      {!hebMonth && !!hebYear && isLeapYear(Number(hebYear)) && <p className="date-hint" role="status">בשנה זו היו שני חודשי אדר: א׳ ו־ב׳.</p>}
+                    </>
+                  ) : (
+                    <>
+                      <p className="date-hint date-hint-top">התאריך יומר לתאריך העברי</p>
+                  <div style={{ display: 'flex', gap: '10px' }}>
+                    <div style={{ flex: 1, minWidth: 0 }}><label htmlFor="day" style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>יום</label><input id="day" type="number" inputMode="numeric" min="1" max="31" value={calcDay} onChange={(e) => { setCalcDay(e.target.value); setDateError(''); }} style={{ width: '100%', padding: '14px 10px', fontSize: '16px', borderRadius: '8px', border: `1px solid ${dateError ? '#c53030' : '#cbd5e0'}`, backgroundColor: '#f8fafc', color: theme.text, boxSizing: 'border-box', fontFamily: theme.uiFont }} /></div>
+                    <div style={{ flex: 1.6, minWidth: 0 }}><label htmlFor="month" style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>חודש</label><select id="month" value={calcMonth} onChange={(e) => { setCalcMonth(e.target.value); setDateError(''); }} style={{ width: '100%', padding: '14px 10px', fontSize: '16px', borderRadius: '8px', border: `1px solid ${dateError ? '#c53030' : '#cbd5e0'}`, backgroundColor: '#f8fafc', color: theme.text, boxSizing: 'border-box', fontFamily: theme.uiFont }}><option value="">בחר...</option><option value="1">ינואר</option><option value="2">פברואר</option><option value="3">מרץ</option><option value="4">אפריל</option><option value="5">מאי</option><option value="6">יוני</option><option value="7">יולי</option><option value="8">אוגוסט</option><option value="9">ספטמבר</option><option value="10">אוקטובר</option><option value="11">נובמבר</option><option value="12">דצמבר</option></select></div>
+                    <div style={{ flex: 1.2, minWidth: 0 }}><label htmlFor="year" style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>שנה</label><input id="year" type="number" inputMode="numeric" min="1800" value={calcYear} onChange={(e) => { setCalcYear(e.target.value); setDateError(''); }} style={{ width: '100%', padding: '14px 10px', fontSize: '16px', borderRadius: '8px', border: `1px solid ${dateError ? '#c53030' : '#cbd5e0'}`, backgroundColor: '#f8fafc', color: theme.text, boxSizing: 'border-box', fontFamily: theme.uiFont }} /></div>
+                  </div>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: theme.primary, fontWeight: 600, fontSize: '1rem', marginTop: '12px' }}>
+                    <input type="checkbox" checked={afterSunset} onChange={(e) => setAfterSunset(e.target.checked)} style={{ width: '18px', height: '18px', cursor: 'pointer' }} />
+                    הפטירה הייתה לאחר השקיעה
+                  </label>
+                    </>
+                  )}
+                  <p role="alert" style={{ color: '#c53030', fontSize: '0.95rem', fontWeight: 600, marginTop: dateError ? '8px' : 0 }}>{dateError}</p>
+                  {passing && (
+                    <div id="date-result" role="status" style={{ marginTop: '14px', color: theme.primary, textAlign: 'center' }}>
+                      <div style={{ fontSize: '1.25rem', fontWeight: 800 }}>{passing.hebrew}</div>
+                      <NextAzkara />
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             <button onClick={handleGenerate} style={{ padding: '16px', backgroundColor: theme.primary, color: 'white', fontSize: '1.2rem', fontWeight: 600, border: 'none', borderRadius: '8px', cursor: 'pointer', marginTop: '15px', boxShadow: '0 4px 6px rgba(26, 54, 93, 0.2)' }}>הכן חוברת לימוד</button>
           </div>

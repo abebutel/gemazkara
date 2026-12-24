@@ -1,5 +1,6 @@
 // Hebrew calendar arithmetic and the yearly azkara date.
 // Months are counted from Nisan = 1; Adar (or Adar I) = 12, Adar II = 13.
+// Year 0 means the year is not known.
 export interface HebrewDate { year: number; month: number; day: number }
 export interface Azkara { hebrew: HebrewDate; date: Date; isToday: boolean; adarCustomDiffers: boolean }
 
@@ -53,6 +54,24 @@ export function toHebrew(date: Date): HebrewDate {
   return { year, month, day: target - toDayNumber({ year, month, day: 1 }) + 1 };
 }
 
+/** The months of a year in calendar order, from Tishrei. */
+export const monthsOf = (year: number) => [7, 8, 9, 10, 11, 12, ...(year && isLeapYear(year) ? [ADAR_II] : []), 1, 2, 3, 4, 5, 6];
+/** The longest the month can be; without a year, Heshvan and Kislev may have 30 days. */
+export const longestMonth = (year: number, month: number) =>
+  year ? daysInMonth(year, month) : month === HESHVAN || month === KISLEV ? 30 : daysInMonth(5785, month);
+/** In Adar, and on the 30th of Heshvan or Kislev, the azkara depends on the year of passing. */
+export const needsYear = (month: number, day: number) => month >= ADAR || ((month === HESHVAN || month === KISLEV) && day === 30);
+
+/** A chosen Hebrew date, or null when it is incomplete, not real, or still in the future. */
+export function readHebrew(day: number, month: number, year: number, today: Date): HebrewDate | null {
+  if (![day, month, year].every(Number.isInteger) || !monthsOf(year).includes(month)) return null;
+  if (year ? year < 5560 || year > 6000 : needsYear(month, day)) return null;
+  if (day < 1 || day > longestMonth(year, month)) return null;
+  // Tonight already belongs to tomorrow's Hebrew date.
+  if (year && toDayNumber({ year, month, day }) > dayNumber(today) + 1) return null;
+  return { year, month, day };
+}
+
 /** The date on which the azkara falls in a given Hebrew year. */
 export function azkaraInYear(death: HebrewDate, year: number): HebrewDate {
   const { month, day } = death;
@@ -93,7 +112,7 @@ export function toGematria(num: number): string {
   else letters += ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'][Math.floor(n / 10)] + ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'][n % 10];
   return letters.length > 1 ? `${letters.slice(0, -1)}״${letters.slice(-1)}` : `${letters}׳`;
 }
+export const monthName = (year: number, month: number) => (month === ADAR && year && isLeapYear(year) ? 'אדר א׳' : MONTHS[month]);
 export function formatHebrew({ year, month, day }: HebrewDate): string {
-  const name = month === ADAR && isLeapYear(year) ? 'אדר א׳' : MONTHS[month];
-  return `${toGematria(day)} ב${name} ${toGematria(year)}`;
+  return `${toGematria(day)} ב${monthName(year, month)}${year ? ` ${toGematria(year)}` : ''}`;
 }

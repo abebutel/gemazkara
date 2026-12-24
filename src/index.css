@@ -109,3 +109,31 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+/* The optional date of passing: one quiet line that opens into a panel. */
+.date-box { border: 1px solid #cbd5e0; border-radius: 8px; color: #1a365d; }
+.date-box button { font-family: 'Assistant', sans-serif; color: inherit; background: none; border: none; cursor: pointer; min-height: 48px; }
+.date-box button:focus-visible, .date-box select:focus-visible { outline: 2px solid #1a365d; outline-offset: 2px; }
+.date-line { display: flex; align-items: center; }
+.date-box .date-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 1.05rem; font-weight: 600; text-align: right; line-height: 1.4; border-radius: 8px; }
+.date-box .date-toggle:hover { background: #f8fafc; }
+.date-sign { width: 1em; font-size: 1.25rem; line-height: 1; text-align: center; color: #8a6a0f; }
+.date-box .date-clear { padding: 10px 14px; font-size: 0.95rem; text-decoration: underline; color: #4a5568; }
+.date-panel { padding: 4px 14px 16px; animation: date-open 0.22s ease-out; }
+.date-tabs { display: flex; gap: 4px; padding: 4px; margin-bottom: 14px; background: #edf2f7; border-radius: 8px; }
+.date-box .date-tabs button { flex: 1; min-height: 44px; font-size: 1rem; font-weight: 600; color: #4a5568; border-radius: 6px; transition: background-color 0.2s, color 0.2s; }
+.date-box .date-tabs button[aria-pressed='true'] { background: #ffffff; color: #1a365d; box-shadow: 0 1px 3px rgba(26, 54, 93, 0.2); }
+.date-fields { display: flex; gap: 6px; }
+.date-fields label { flex: 1.4; min-width: 0; font-size: 0.9rem; }
+.date-fields label:first-child { flex: 1.15; }
+.date-fields label:last-child { flex: 1.55; }
+.date-fields select { display: block; width: 100%; margin-top: 5px; padding: 13px 6px 13px 15px; font: 16px 'Assistant', sans-serif; color: #2d3748; appearance: none; background: #f8fafc url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5'%3E%3Cpath d='M0 0h8L4 5z' fill='%234a5568'/%3E%3C/svg%3E") no-repeat left 5px center; border: 1px solid #cbd5e0; border-radius: 8px; box-sizing: border-box; }
+.date-fields select[aria-invalid='true'] { border-color: #c53030; }
+.date-hint { margin-top: 10px; font-size: 0.95rem; line-height: 1.4; color: #4a5568; }
+.date-hint-top { margin: 0 0 12px; }
+@media (max-width: 340px) { .date-panel { padding-inline: 6px; } }
+@keyframes date-open { from { opacity: 0; transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .date-panel { animation: none; }
+  .date-box .date-tabs button { transition: none; }
+}
