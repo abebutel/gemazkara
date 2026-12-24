@@ -2,12 +2,21 @@ import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { useState, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
+import { formatHebrew, nextAzkara, toHebrew } from './hebrewDate';
 import './App.css';
 
 // Names are written in Hebrew: letters, vowels, spaces and the marks used in names (' " - and so on).
 const NOT_HEBREW_NAME = /[^\u0590-\u05FF\uFB1D-\uFB4F\s'"’”״׳\-.,()]/g;
 const hebrewOnly = (text: string) => text.replace(NOT_HEBREW_NAME, '');
 const hasHebrewLetter = (text: string) => /[א-ת]/.test(text);
+
+// The date of passing as typed (day, month, year), or null when it is not a real date in the past.
+const readDate = (day: string, month: string, year: string): Date | null => {
+  const d = Number(day), m = Number(month) - 1, y = Number(year);
+  const date = new Date(y, m, d);
+  const isReal = y >= 1800 && date.getFullYear() === y && date.getMonth() === m && date.getDate() === d;
+  return isReal && date <= new Date() ? date : null;
+};
 
 export default function App() {
   const [name, setName] = useState('');
@@ -28,8 +37,7 @@ export default function App() {
   const [calcMonth, setCalcMonth] = useState('');
   const [calcYear, setCalcYear] = useState('');
   const [afterSunset, setAfterSunset] = useState(false);
-  const [hebDateLetters, setHebDateLetters] = useState('');
-  const [hebDateNumbers, setHebDateNumbers] = useState('');
+  const [dateError, setDateError] = useState('');
 
   const isNativeApp = Capacitor.isNativePlatform();
 
@@ -90,6 +98,11 @@ export default function App() {
       setIncludeNeshama(params.get('neshama') === 'true');
       setIncludeZohar(params.get('zohar') === 'true');
       setIncludeTfilot(params.get('tfilot') === 'true');
+      const [, year = '', month = '', day = ''] = /^(\d{4})-(\d{2})-(\d{2})$/.exec(params.get('date') || '') || [];
+      setCalcYear(year);
+      setCalcMonth(month && String(Number(month)));
+      setCalcDay(day && String(Number(day)));
+      setAfterSunset(params.get('sunset') === 'true');
       setIsGenerated(true);
     };
     readAddress();
@@ -110,9 +123,14 @@ export default function App() {
       return;
     }
     setNameError('');
+    if (isDateStarted && !typedDate) {
+      setDateError('התאריך לא מלא או לא תקין. אפשר לתקן אותו, או למחוק ולהמשיך בלי תאריך.');
+      return;
+    }
+    setDateError('');
     setName(name.trim());
     setIsGenerated(true);
-    const newUrl = `${window.location.pathname}?name=${encodeURIComponent(name.trim())}&gender=${gender}&neshama=${includeNeshama}&zohar=${includeZohar}&tfilot=${includeTfilot}&nusach=${nusach}`;
+    const newUrl = `${window.location.pathname}?name=${encodeURIComponent(name.trim())}&gender=${gender}&neshama=${includeNeshama}&zohar=${includeZohar}&tfilot=${includeTfilot}&nusach=${nusach}${dateParam && `&date=${dateParam}&sunset=${afterSunset}`}`;
     window.history.pushState({ path: newUrl }, '', newUrl);
   };
 
@@ -163,7 +181,7 @@ export default function App() {
       const response = await fetch('/api/pdf', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, gender, nusach, neshama: includeNeshama, zohar: includeZohar, tfilot: includeTfilot })
+        body: JSON.stringify({ name, gender, nusach, neshama: includeNeshama, zohar: includeZohar, tfilot: includeTfilot, date: dateParam, sunset: afterSunset })
       });
       if (!response.ok) throw new Error(`PDF failed: ${response.status}`);
       const url = URL.createObjectURL(await response.blob());
@@ -183,17 +201,6 @@ export default function App() {
     }
   };
 
-  const toGematria = (num: number): string => {
-    if (num <= 0) return '';
-    const n = num % 1000;
-    const units = ["", "א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט"];
-    const tens = ["", "י", "כ", "ל", "מ", "נ", "ס", "ע", "פ", "צ"];
-    const hundreds = ["", "ק", "ר", "ש", "ת", "תק", "תר", "תש", "תת", "תתק"];
-    let res = hundreds[Math.floor(n / 100)] + tens[Math.floor((n % 100) / 10)] + units[n % 10];
-    res = res.replace("יה", "טו").replace("יו", "טז");
-    return res.length > 1 ? res.slice(0, -1) + '"' + res.slice(-1) : res + "'";
-  };
-
   useEffect(() => {
     const checkMobile = () => setIsMobile(window.innerWidth < 768);
     checkMobile();
@@ -208,23 +215,23 @@ export default function App() {
     document.head.appendChild(link);
   }, []);
 
-  useEffect(() => {
-    if (calcDay && calcMonth && calcYear) {
-      const d = parseInt(calcDay), m = parseInt(calcMonth) - 1, y = parseInt(calcYear);
-      const dateObj = new Date(y, m, d);
-      if (dateObj.getFullYear() === y && dateObj.getMonth() === m && dateObj.getDate() === d) {
-        if (afterSunset) dateObj.setDate(dateObj.getDate() + 1);
-        try {
-          const parts = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', { day: 'numeric', month: 'long', year: 'numeric' }).formatToParts(dateObj);
-          const dayVal = parseInt(parts.find(p => p.type === 'day')?.value || '0');
-          const monthName = parts.find(p => p.type === 'month')?.value || '';
-          const yearVal = parseInt(parts.find(p => p.type === 'year')?.value || '0');
-          setHebDateLetters(`${toGematria(dayVal)} ב${monthName} ${toGematria(yearVal)}`);
-          setHebDateNumbers(`${dayVal} ב${monthName} ${yearVal}`);
-        } catch { setHebDateLetters(''); setHebDateNumbers(''); }
-      } else { setHebDateLetters(''); setHebDateNumbers(''); }
-    } else { setHebDateLetters(''); setHebDateNumbers(''); }
-  }, [calcDay, calcMonth, calcYear, afterSunset]);
+  const typedDate = readDate(calcDay, calcMonth, calcYear);
+  const isDateStarted = !!(calcDay || calcMonth || calcYear);
+  let passing: { hebrew: string; next: string; nextGregorian: string; isToday: boolean; adarNote: boolean } | null = null;
+  if (typedDate) {
+    // The Hebrew day begins at sunset.
+    const death = toHebrew(new Date(typedDate.getFullYear(), typedDate.getMonth(), typedDate.getDate() + (afterSunset ? 1 : 0)));
+    const azkara = nextAzkara(death, new Date());
+    passing = {
+      hebrew: formatHebrew(death),
+      next: formatHebrew(azkara.hebrew),
+      nextGregorian: azkara.date.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+      isToday: azkara.isToday,
+      adarNote: azkara.adarCustomDiffers,
+    };
+  }
+  const dateParam = typedDate ? `${calcYear}-${calcMonth.padStart(2, '0')}-${calcDay.padStart(2, '0')}` : '';
+  const passedOn = gender === 'female' ? 'נפטרה' : 'נפטר';
 
   const mapLetter = (char: string) => {
     const finalMap: Record<string, string> = { 'ם': 'מ', 'ן': 'נ', 'ץ': 'צ', 'ף': 'פ', 'ך': 'כ' };
@@ -470,6 +477,15 @@ export default function App() {
     </section>
   );
 
+  const NextAzkara = () => passing && (
+    <>
+      <div style={{ fontSize: '1.05rem', marginTop: '6px', lineHeight: 1.5 }}>
+        {passing.isToday ? <strong>האזכרה היום, {passing.next}</strong> : <>האזכרה הבאה: <strong>{passing.next}</strong><br />{passing.nextGregorian} (מתחילה בערב שלפני)</>}
+      </div>
+      {passing.adarNote && <div style={{ fontSize: '0.9rem', marginTop: '6px', lineHeight: 1.5 }}>בשנה מעוברת מנהג הספרדים והתימנים באדר ב׳, ומנהג האשכנזים באדר א׳. כדאי לשאול רב.</div>}
+    </>
+  );
+
   if (isLoadingData) {
     return (
       <div style={{ minHeight: '100vh', backgroundColor: theme.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', direction: 'rtl', fontFamily: theme.uiFont }}>
@@ -502,6 +518,25 @@ export default function App() {
                 <option value="shami">שאמי</option><option value="baladi">בלדי</option>
               </select>
             </div>
+            <fieldset style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
+              <legend style={{ padding: 0, marginBottom: '8px', color: theme.primary, fontWeight: 600 }}>תאריך הפטירה הלועזי (לא חובה)</legend>
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <div style={{ flex: 1, minWidth: 0 }}><label htmlFor="day" style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>יום</label><input id="day" type="number" inputMode="numeric" min="1" max="31" value={calcDay} onChange={(e) => { setCalcDay(e.target.value); setDateError(''); }} style={{ width: '100%', padding: '14px 10px', fontSize: '16px', borderRadius: '8px', border: `1px solid ${dateError ? '#c53030' : '#cbd5e0'}`, backgroundColor: '#f8fafc', color: theme.text, boxSizing: 'border-box', fontFamily: theme.uiFont }} /></div>
+                <div style={{ flex: 1.6, minWidth: 0 }}><label htmlFor="month" style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>חודש</label><select id="month" value={calcMonth} onChange={(e) => { setCalcMonth(e.target.value); setDateError(''); }} style={{ width: '100%', padding: '14px 10px', fontSize: '16px', borderRadius: '8px', border: `1px solid ${dateError ? '#c53030' : '#cbd5e0'}`, backgroundColor: '#f8fafc', color: theme.text, boxSizing: 'border-box', fontFamily: theme.uiFont }}><option value="">בחר...</option><option value="1">ינואר</option><option value="2">פברואר</option><option value="3">מרץ</option><option value="4">אפריל</option><option value="5">מאי</option><option value="6">יוני</option><option value="7">יולי</option><option value="8">אוגוסט</option><option value="9">ספטמבר</option><option value="10">אוקטובר</option><option value="11">נובמבר</option><option value="12">דצמבר</option></select></div>
+                <div style={{ flex: 1.2, minWidth: 0 }}><label htmlFor="year" style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>שנה</label><input id="year" type="number" inputMode="numeric" min="1800" value={calcYear} onChange={(e) => { setCalcYear(e.target.value); setDateError(''); }} style={{ width: '100%', padding: '14px 10px', fontSize: '16px', borderRadius: '8px', border: `1px solid ${dateError ? '#c53030' : '#cbd5e0'}`, backgroundColor: '#f8fafc', color: theme.text, boxSizing: 'border-box', fontFamily: theme.uiFont }} /></div>
+              </div>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: theme.primary, fontWeight: 600, fontSize: '1.05rem', marginTop: '12px' }}>
+                <input type="checkbox" checked={afterSunset} onChange={(e) => setAfterSunset(e.target.checked)} style={{ width: '18px', height: '18px', cursor: 'pointer' }} />
+                הפטירה הייתה לאחר השקיעה
+              </label>
+              <p role="alert" style={{ color: '#c53030', fontSize: '0.95rem', fontWeight: 600, marginTop: dateError ? '6px' : 0 }}>{dateError}</p>
+              {passing && (
+                <div id="date-result" role="status" style={{ marginTop: '14px', padding: '14px', backgroundColor: '#f0f4f8', border: `1px solid ${theme.primary}`, borderRadius: '8px', color: theme.primary, textAlign: 'center' }}>
+                  <div style={{ fontSize: '1.35rem', fontWeight: 800 }}>{passing.hebrew}</div>
+                  <NextAzkara />
+                </div>
+              )}
+            </fieldset>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: theme.primary, fontWeight: 600, fontSize: '1.1rem' }}>
                 <input type="checkbox" checked={includeNeshama} onChange={(e) => setIncludeNeshama(e.target.checked)} style={{ width: '18px', height: '18px', cursor: 'pointer' }} />
@@ -520,18 +555,8 @@ export default function App() {
           </div>
         </div>
         <p style={{ color: '#718096', fontSize: '1.05rem', margin: '5px 0' }}>תודה ל<a href="https://nosachteiman.co.il/" target="_blank" rel="noopener noreferrer" style={{ color: theme.primary, fontWeight: 'bold', textDecoration: 'underline' }}>נוסח תימן</a> על הטקסט</p>
-        <div style={{ backgroundColor: theme.card, padding: '25px', borderRadius: '16px', boxShadow: '0 6px 20px rgba(0,0,0,0.04)', width: '100%', maxWidth: '450px', boxSizing: 'border-box', textAlign: 'center', borderTop: `4px solid ${theme.accent}` }}>
-          <h2 style={{ color: theme.primary, marginBottom: '10px', fontSize: '1.4rem', fontWeight: 700 }}>מחשבון תאריך עברי</h2>
-          <div style={{ display: 'flex', gap: '10px', marginBottom: '15px', textAlign: 'right' }}>
-            <div style={{ flex: 1 }}><label style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>שנה</label><input type="number" placeholder="2026" value={calcYear} onChange={(e) => setCalcYear(e.target.value)} style={{ width: '100%', padding: '10px', fontSize: '16px', borderRadius: '6px', border: '1px solid #cbd5e0', backgroundColor: '#fff', color: theme.text, boxSizing: 'border-box' }} /></div>
-            <div style={{ flex: 1.5 }}><label style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>חודש</label><select value={calcMonth} onChange={(e) => setCalcMonth(e.target.value)} style={{ width: '100%', padding: '10px', fontSize: '16px', borderRadius: '6px', border: '1px solid #cbd5e0', backgroundColor: '#fff', color: theme.text, boxSizing: 'border-box', cursor: 'pointer' }}><option value="">בחר...</option><option value="1">ינואר</option><option value="2">פברואר</option><option value="3">מרץ</option><option value="4">אפריל</option><option value="5">מאי</option><option value="6">יוני</option><option value="7">יולי</option><option value="8">אוגוסט</option><option value="9">ספטמבר</option><option value="10">אוקטובר</option><option value="11">נובמבר</option><option value="12">דצמבר</option></select></div>
-            <div style={{ flex: 1 }}><label style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>יום</label><input type="number" placeholder="16" min="1" max="31" value={calcDay} onChange={(e) => setCalcDay(e.target.value)} style={{ width: '100%', padding: '10px', fontSize: '16px', borderRadius: '6px', border: '1px solid #cbd5e0', backgroundColor: '#fff', color: theme.text, boxSizing: 'border-box' }} /></div>
-          </div>
-          <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px', cursor: 'pointer', color: theme.text, fontSize: '1.1rem', marginBottom: '20px' }}><input type="checkbox" checked={afterSunset} onChange={(e) => setAfterSunset(e.target.checked)} style={{ width: '18px', height: '18px', cursor: 'pointer' }} />התאריך חל <strong>לאחר השקיעה</strong></label>
-          {hebDateLetters && <div style={{ padding: '15px', backgroundColor: '#f0f4f8', border: `1px solid ${theme.primary}`, borderRadius: '8px', color: theme.primary }}><div style={{ fontSize: '1.4rem', fontWeight: 800, marginBottom: '5px' }}>{hebDateLetters}</div><div style={{ fontSize: '1.1rem', color: '#4a5568', opacity: 0.8 }}>({hebDateNumbers})</div></div>}
-        </div>
         {!isNativeApp && (
-          <footer style={{ maxWidth: '600px', textAlign: 'center', marginTop: '20px', color: '#718096', fontSize: '0.9rem', lineHeight: '1.6' }}><strong>אודות המערכת:</strong><br />אפליקציית ״אזכרה״ מאפשרת יצירת חוברת אזכרה אישית להדפסה ולשיתוף בחינם. המערכת מפיקה אוטומטית סדר לימוד משניות לעילוי נשמת הנפטר (לפי אותיות השם), פרקי תהילים, אותיות נשמה, אדרא זוטא ותפילות השכבה וקדיש. בנוסף, האתר כולל מחשבון תאריך עברי לאזכרה לאיתור מדויק של יום הפטירה.</footer>
+          <footer style={{ maxWidth: '600px', textAlign: 'center', marginTop: '20px', color: '#718096', fontSize: '0.9rem', lineHeight: '1.6' }}><strong>אודות המערכת:</strong><br />אפליקציית ״אזכרה״ מאפשרת יצירת חוברת אזכרה אישית להדפסה ולשיתוף בחינם. המערכת מפיקה אוטומטית סדר לימוד משניות לעילוי נשמת הנפטר (לפי אותיות השם), פרקי תהילים, אותיות נשמה, אדרא זוטא ותפילות השכבה וקדיש. בנוסף, האתר מחשב את התאריך העברי של הפטירה ואת מועד האזכרה הבאה.</footer>
         )}
       </div>
     );
@@ -637,9 +662,15 @@ export default function App() {
 
         <div className="print-only print-toc-page" style={{ flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '80vh', textAlign: 'center' }}>
           <h1 style={{ color: theme.primary, fontSize: '40pt', marginBottom: '10px', fontFamily: theme.uiFont }}>חוברת לימוד</h1>
-          <p style={{ fontSize: '24pt', marginBottom: '40px', color: '#4a5568' }}>לעילוי נשמת {name}</p>
+          <div style={{ fontSize: '24pt', lineHeight: 1.4, marginBottom: passing ? '15px' : '40px', color: '#4a5568' }}>לעילוי נשמת {name}</div>
+          {passing && (
+            <div style={{ fontSize: '16pt', lineHeight: 1.5, marginBottom: '25px', color: '#4a5568', fontFamily: theme.uiFont }}>
+              <div>{passedOn} ב{passing.hebrew}</div>
+              <NextAzkara />
+            </div>
+          )}
           <h2 style={{ color: theme.primary, fontSize: '28pt', borderBottom: `3px solid ${theme.accent}`, paddingBottom: '15px', marginBottom: '30px', display: 'inline-block' }}>תוכן עניינים</h2>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, fontSize: '20pt', lineHeight: '2.2' }}>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, fontSize: passing ? '18pt' : '20pt', lineHeight: passing ? '1.7' : '2.2' }}>
             <li><a href="#tefillah" style={{ color: 'inherit', textDecoration: 'none' }}>תפילה קודם הלימוד</a></li><li><a href="#mishnayot" style={{ color: 'inherit', textDecoration: 'none' }}>לימוד משניות</a></li><li><a href="#tehillim" style={{ color: 'inherit', textDecoration: 'none' }}>תהילים</a></li>
             {includeZohar && <li><a href="#zohar" style={{ color: 'inherit', textDecoration: 'none' }}>זוהר</a></li>}
             <li><a href="#sium_tefillah" style={{ color: 'inherit', textDecoration: 'none' }}>תפילה בסיום הלימוד</a></li><li><a href="#hashkava" style={{ color: 'inherit', textDecoration: 'none' }}>השכבה</a></li><li><a href="#kaddish" style={{ color: 'inherit', textDecoration: 'none' }}>קדיש</a></li>
@@ -647,6 +678,14 @@ export default function App() {
             {includeTfilot && <li><a href="#arvit" style={{ color: 'inherit', textDecoration: 'none' }}>ערבית</a></li>}
           </ul>
         </div>
+
+        {passing && (
+          <div id="azkara-date" className="no-print" style={{ backgroundColor: theme.card, border: `1px solid ${theme.accent}`, borderRadius: '12px', padding: '18px', marginBottom: '35px', textAlign: 'center', color: theme.primary, fontFamily: theme.uiFont }}>
+            <div style={{ fontSize: '1.2rem', fontWeight: 700 }}>{name}</div>
+            <div>{passedOn} ב{passing.hebrew}</div>
+            <NextAzkara />
+          </div>
+        )}
 
         <SectionCard id="tefillah" title="תפילה קודם הלימוד">
           {renderFormattedText(appData.tefillah[gender].replace(/\{\s*name\s*\}/g, name))}

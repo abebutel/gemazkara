@@ -25,6 +25,10 @@ export async function POST(request: Request): Promise<Response> {
     zohar: String(body.zohar === true),
     tfilot: String(body.tfilot === true),
   });
+  if (typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date)) {
+    query.set('date', body.date);
+    query.set('sunset', String(body.sunset === true));
+  }
 
   const browser = await puppeteer.launch({
     args: process.env.CHROME_PATH ? [] : await puppeteer.defaultArgs({ args: chromium.args, headless: 'shell' }),
@@ -39,6 +43,7 @@ export async function POST(request: Request): Promise<Response> {
     if (process.env.VERCEL_ENV === 'preview' && pass) {
       await browser.setCookie({ name: '_vercel_jwt', value: pass, domain: new URL(ORIGIN).hostname, path: '/', secure: true });
     }
+    await page.emulateTimezone('Asia/Jerusalem'); // "next azkara" counts from today in Israel
     await page.setRequestInterception(true);
     // Our own PDF visits must not count as visitors.
     page.on('request', (r) => void (/\/_vercel\/|registerSW/.test(r.url()) ? r.abort() : r.continue()));
