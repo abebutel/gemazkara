@@ -38,6 +38,9 @@ export default function App() {
   const [isPhotoWide, setIsPhotoWide] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const photoInput = useRef<HTMLInputElement>(null);
+  const [isPhotoLoading, setIsPhotoLoading] = useState(false);
+  const photoRequest = useRef(0); // only the latest pick counts
+  const photoOwner = useRef(''); // the name the photo was last used for
   const [isFlameStill, setIsFlameStill] = useState(false);
   const [isDateOpen, setIsDateOpen] = useState(false);
   const [calendar, setCalendar] = useState<'hebrew' | 'civil'>('hebrew');
@@ -105,6 +108,9 @@ export default function App() {
       }
       setName(urlName);
       setPhoto(keptPhoto(urlName));
+      photoOwner.current = urlName;
+      photoRequest.current++;
+      setIsPhotoLoading(false);
       setGender(params.get('gender') === 'female' ? 'female' : 'male');
       setNusach(params.get('nusach') === 'baladi' ? 'baladi' : 'shami');
       setIncludeNeshama(params.get('neshama') === 'true');
@@ -136,13 +142,26 @@ export default function App() {
 
   const handlePhoto = async (file?: File) => {
     if (!file) return;
+    const request = ++photoRequest.current;
     setPhotoError('');
+    setIsPhotoLoading(true);
     try {
-      setPhoto(await readPhoto(file));
+      const picked = await readPhoto(file);
+      if (request !== photoRequest.current) return;
+      setPhoto(picked);
+      photoOwner.current = '';
     } catch (error) {
+      if (request !== photoRequest.current) return;
       console.error('Photo error:', error);
       setPhotoError('לא הצלחנו לפתוח את התמונה. אפשר לנסות תמונה אחרת, מסוג JPG או PNG.');
     }
+    setIsPhotoLoading(false);
+  };
+
+  const removePhoto = () => {
+    photoRequest.current++;
+    setIsPhotoLoading(false);
+    setPhoto('');
   };
 
   const handleGenerate = () => {
@@ -158,9 +177,14 @@ export default function App() {
       return;
     }
     setDateError('');
+    // A photo from one person's booklet never moves to another name by itself.
+    const owner = photoOwner.current;
+    const isPhotoRight = !photo || !owner || owner === name.trim() || window.confirm(`התמונה נוספה לחוברת של ${owner}. להשתמש בה גם בחוברת של ${name.trim()}?`);
     setName(name.trim());
     setPhotoError('');
-    keepPhoto(name.trim(), photo);
+    if (!isPhotoRight) setPhoto('');
+    keepPhoto(name.trim(), isPhotoRight ? photo : '');
+    photoOwner.current = name.trim();
     setIsGenerated(true);
     const newUrl = `${window.location.pathname}?name=${encodeURIComponent(name.trim())}&gender=${gender}&neshama=${includeNeshama}&zohar=${includeZohar}&tfilot=${includeTfilot}&nusach=${nusach}${dateParam && `&hdate=${dateParam}`}`;
     window.history.pushState({ path: newUrl }, '', newUrl);
@@ -639,7 +663,7 @@ export default function App() {
                         </label>
                         <label>שנה
                           <select id="heb-year" value={hebYear} aria-invalid={!!dateError || isYearMissing} onChange={(e) => chooseHebrew(hebDay, hebMonth, e.target.value)}>
-                            <option value="">לא חובה</option>
+                            <option value="">רשות</option>
                             {hebrewYears.map((y) => <option key={y} value={y}>{toGematria(y)}</option>)}
                           </select>
                         </label>
@@ -675,15 +699,15 @@ export default function App() {
               <div className="date-line">
                 <button type="button" className="date-toggle" onClick={() => photoInput.current?.click()}>
                   {photo ? <img src={photo} alt="" className="photo-thumb" /> : <span className="date-sign" aria-hidden="true">+</span>}
-                  <span>{photo ? 'החלפת התמונה' : 'הוספת תמונה (לא חובה)'}</span>
+                  <span>{isPhotoLoading ? 'התמונה נטענת...' : photo ? 'החלפת התמונה' : 'הוספת תמונה (לא חובה)'}</span>
                 </button>
-                {photo && <button type="button" className="date-clear" aria-label="הסרת התמונה" onClick={() => setPhoto('')}>הסר</button>}
+                {photo && <button type="button" className="date-clear" aria-label="הסרת התמונה" onClick={removePhoto}>הסר</button>}
               </div>
               <input ref={photoInput} id="photo" type="file" accept="image/*" hidden onChange={(e) => { handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
               {photo && <p className="date-hint photo-hint">התמונה תופיע אצלך ובקובץ ה־PDF, ולא תעבור בקישור.</p>}
               <p role="alert" className="photo-error">{photoError}</p>
             </div>
-            <button onClick={handleGenerate} style={{ padding: '16px', backgroundColor: theme.primary, color: 'white', fontSize: '1.2rem', fontWeight: 600, border: 'none', borderRadius: '8px', cursor: 'pointer', marginTop: '15px', boxShadow: '0 4px 6px rgba(26, 54, 93, 0.2)' }}>הכן חוברת לימוד</button>
+            <button onClick={handleGenerate} disabled={isPhotoLoading} style={{ opacity: isPhotoLoading ? 0.6 : 1, padding: '16px', backgroundColor: theme.primary, color: 'white', fontSize: '1.2rem', fontWeight: 600, border: 'none', borderRadius: '8px', cursor: 'pointer', marginTop: '15px', boxShadow: '0 4px 6px rgba(26, 54, 93, 0.2)' }}>הכן חוברת לימוד</button>
           </div>
         </div>
         <p style={{ color: '#718096', fontSize: '1.05rem', margin: '5px 0' }}>תודה ל<a href="https://nosachteiman.co.il/" target="_blank" rel="noopener noreferrer" style={{ color: theme.primary, fontWeight: 'bold', textDecoration: 'underline' }}>נוסח תימן</a> על הטקסט</p>

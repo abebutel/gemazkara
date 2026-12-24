@@ -30,20 +30,30 @@ export async function readPhoto(file: File): Promise<string> {
   }
 }
 
+// While the page is open every booklet keeps its own photo; the tab's storage holds the latest one, for a refresh.
+const kept = new Map<string, string>();
+
 export function keepPhoto(name: string, photo: string) {
+  kept.set(name, photo);
   try {
+    if (!photo && storedPhoto()?.name !== name) return;
+    sessionStorage.removeItem(KEY);
     if (photo) sessionStorage.setItem(KEY, JSON.stringify({ name, photo }));
-    else sessionStorage.removeItem(KEY);
   } catch {
-    // Storage is full or blocked: the photo still shows until the page is closed.
+    // Storage is full or blocked: the photo is still kept until the page is closed.
+  }
+}
+
+function storedPhoto(): { name: string; photo: string } | null {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
+    return typeof stored?.name === 'string' && isPhoto(stored.photo) ? stored : null;
+  } catch {
+    return null;
   }
 }
 
 export function keptPhoto(name: string): string {
-  try {
-    const kept = JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
-    return kept?.name === name && isPhoto(kept.photo) ? kept.photo : '';
-  } catch {
-    return '';
-  }
+  const stored = storedPhoto();
+  return kept.get(name) ?? (stored?.name === name ? stored.photo : '');
 }
