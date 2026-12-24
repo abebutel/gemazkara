@@ -8,6 +8,7 @@ const ORIGIN =
   process.env.PDF_ORIGIN ??
   (process.env.VERCEL_ENV === 'preview' ? `https://${process.env.VERCEL_URL}` : 'https://azkarapp.com');
 const MAX_NAME = 80;
+const MAX_PHOTO = 2_000_000;
 
 export async function POST(request: Request): Promise<Response> {
   const from = request.headers.get('origin');
@@ -32,6 +33,8 @@ export async function POST(request: Request): Promise<Response> {
     query.set('sunset', String(body.sunset === true));
   }
 
+  const photo = typeof body.photo === 'string' && body.photo.length <= MAX_PHOTO && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(body.photo) ? body.photo : '';
+
   const browser = await puppeteer.launch({
     args: process.env.CHROME_PATH ? [] : await puppeteer.defaultArgs({ args: chromium.args, headless: 'shell' }),
     executablePath: process.env.CHROME_PATH ?? (await chromium.executablePath()),
@@ -51,9 +54,18 @@ export async function POST(request: Request): Promise<Response> {
     page.on('request', (r) => void (/\/_vercel\/|registerSW/.test(r.url()) ? r.abort() : r.continue()));
     // The name is handed to the page inside the browser, so it never appears in a web address or a log.
     await page.evaluateOnNewDocument((q) => history.replaceState(null, '', `/?${q}`), query.toString());
+    // The photo too: it exists only in this browser, which closes when the file is ready.
+    if (photo) {
+      await page.evaluateOnNewDocument((name, photo) => {
+        try { sessionStorage.setItem('azkara-photo', JSON.stringify({ name, photo })); } catch { /* the blank first page has no storage */ }
+      }, name, photo);
+    }
     await page.goto(`${ORIGIN}/`, { waitUntil: 'networkidle0', timeout: 30_000 });
     await page.waitForSelector('#kaddish', { timeout: 10_000 });
-    await page.evaluate(async () => void (await document.fonts.ready));
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await Promise.all([...document.images].map((image) => image.decode().catch(() => undefined)));
+    });
     const pdf = await page.pdf({ format: 'A4', printBackground: true, preferCSSPageSize: true, outline: true });
     return new Response(pdf as Uint8Array<ArrayBuffer>, {
       headers: { 'Content-Type': 'application/pdf', 'Cache-Control': 'no-store' },

@@ -3,6 +3,7 @@ import { Share } from '@capacitor/share';
 import { useState, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { formatHebrew, isLeapYear, longestMonth, monthName, monthsOf, needsYear, nextAzkara, readHebrew, toGematria, toGregorian, toHebrew } from './hebrewDate';
+import { keepPhoto, keptPhoto, readPhoto } from './photo';
 import './App.css';
 
 // Names are written in Hebrew: letters, vowels, spaces and the marks used in names (' " - and so on).
@@ -33,6 +34,11 @@ export default function App() {
   const [isMobile, setIsMobile] = useState(false);
   const [isMakingPdf, setIsMakingPdf] = useState(false);
 
+  const [photo, setPhoto] = useState('');
+  const [isPhotoWide, setIsPhotoWide] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [isFlameStill, setIsFlameStill] = useState(false);
   const [isDateOpen, setIsDateOpen] = useState(false);
   const [calendar, setCalendar] = useState<'hebrew' | 'civil'>('hebrew');
   const [hebDay, setHebDay] = useState('');
@@ -98,6 +104,7 @@ export default function App() {
         return;
       }
       setName(urlName);
+      setPhoto(keptPhoto(urlName));
       setGender(params.get('gender') === 'female' ? 'female' : 'male');
       setNusach(params.get('nusach') === 'baladi' ? 'baladi' : 'shami');
       setIncludeNeshama(params.get('neshama') === 'true');
@@ -127,6 +134,17 @@ export default function App() {
     setNameError(cleaned === typed ? '' : 'יש להקליד את השם באותיות עבריות בלבד');
   };
 
+  const handlePhoto = async (file?: File) => {
+    if (!file) return;
+    setPhotoError('');
+    try {
+      setPhoto(await readPhoto(file));
+    } catch (error) {
+      console.error('Photo error:', error);
+      setPhotoError('לא הצלחנו לפתוח את התמונה. אפשר לנסות תמונה אחרת, מסוג JPG או PNG.');
+    }
+  };
+
   const handleGenerate = () => {
     if (!hasHebrewLetter(name)) {
       setNameError('יש להקליד את שם הנפטר/ת בעברית');
@@ -141,6 +159,8 @@ export default function App() {
     }
     setDateError('');
     setName(name.trim());
+    setPhotoError('');
+    keepPhoto(name.trim(), photo);
     setIsGenerated(true);
     const newUrl = `${window.location.pathname}?name=${encodeURIComponent(name.trim())}&gender=${gender}&neshama=${includeNeshama}&zohar=${includeZohar}&tfilot=${includeTfilot}&nusach=${nusach}${dateParam && `&hdate=${dateParam}`}`;
     window.history.pushState({ path: newUrl }, '', newUrl);
@@ -168,7 +188,7 @@ export default function App() {
       }
     } else {
       navigator.clipboard.writeText(shareUrl);
-      alert('הקישור הועתק ללוח!');
+      alert(photo ? 'הקישור הועתק ללוח! התמונה לא עוברת בקישור. כדי לשלוח גם אותה, אפשר להוריד את החוברת כ-PDF.' : 'הקישור הועתק ללוח!');
     }
   };
 
@@ -193,7 +213,7 @@ export default function App() {
       const response = await fetch('/api/pdf', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, gender, nusach, neshama: includeNeshama, zohar: includeZohar, tfilot: includeTfilot, hdate: dateParam })
+        body: JSON.stringify({ name, gender, nusach, neshama: includeNeshama, zohar: includeZohar, tfilot: includeTfilot, hdate: dateParam, photo })
       });
       if (!response.ok) throw new Error(`PDF failed: ${response.status}`);
       const url = URL.createObjectURL(await response.blob());
@@ -651,6 +671,18 @@ export default function App() {
                 </div>
               )}
             </div>
+            <div className="date-box">
+              <div className="date-line">
+                <button type="button" className="date-toggle" onClick={() => photoInput.current?.click()}>
+                  {photo ? <img src={photo} alt="" className="photo-thumb" /> : <span className="date-sign" aria-hidden="true">+</span>}
+                  <span>{photo ? 'החלפת התמונה' : 'הוספת תמונה (לא חובה)'}</span>
+                </button>
+                {photo && <button type="button" className="date-clear" aria-label="הסרת התמונה" onClick={() => setPhoto('')}>הסר</button>}
+              </div>
+              <input ref={photoInput} id="photo" type="file" accept="image/*" hidden onChange={(e) => { handlePhoto(e.target.files?.[0]); e.target.value = ''; }} />
+              {photo && <p className="date-hint photo-hint">התמונה תופיע אצלך ובקובץ ה־PDF, ולא תעבור בקישור.</p>}
+              <p role="alert" className="photo-error">{photoError}</p>
+            </div>
             <button onClick={handleGenerate} style={{ padding: '16px', backgroundColor: theme.primary, color: 'white', fontSize: '1.2rem', fontWeight: 600, border: 'none', borderRadius: '8px', cursor: 'pointer', marginTop: '15px', boxShadow: '0 4px 6px rgba(26, 54, 93, 0.2)' }}>הכן חוברת לימוד</button>
           </div>
         </div>
@@ -714,6 +746,7 @@ export default function App() {
           <button onClick={handleReset} style={{ width: '100%', padding: '12px', marginBottom: '25px', borderRadius: '8px', border: `2px solid ${theme.primary}`, backgroundColor: '#f0f4f8', color: theme.primary, fontSize: '16px', fontWeight: 800, cursor: 'pointer' }}>🏠 חזור לעמוד הראשי</button>
           <h3 style={{ color: theme.primary, fontSize: '1.4rem', borderBottom: `2px solid ${theme.accent}`, paddingBottom: '10px', marginBottom: '20px' }}>תוכן עניינים</h3>
           <ul style={{ listStyle: 'none', padding: 0, lineHeight: '2.5', fontSize: '1.1rem' }}>
+            <li><a href="#opening" style={{ textDecoration: 'none', color: '#4a5568' }}>עמוד הפתיחה</a></li>
             <li><a href="#tefillah" style={{ textDecoration: 'none', color: '#4a5568' }}>תפילה קודם הלימוד</a></li>
             <li><a href="#mishnayot" style={{ textDecoration: 'none', color: '#4a5568' }}>לימוד משניות</a></li>
             <li><a href="#tehillim" style={{ textDecoration: 'none', color: '#4a5568' }}>תהילים</a></li>
@@ -745,6 +778,7 @@ export default function App() {
         <nav className="no-print" style={{ position: 'fixed', top: '65px', left: 0, right: 0, maxHeight: 'calc(100vh - 65px)', overflowY: 'auto', backgroundColor: theme.card, padding: '20px', borderBottom: `3px solid ${theme.primary}`, zIndex: 999, boxShadow: '0 10px 20px rgba(0,0,0,0.1)', fontFamily: theme.uiFont }}>
           <ul style={{ listStyle: 'none', padding: 0, lineHeight: '3', margin: 0, fontSize: '1.2rem' }}>
             <li style={{ marginBottom: '10px', paddingBottom: '10px', borderBottom: '2px solid #e2e8f0' }}><button onClick={() => { setIsMenuOpen(false); handleReset(); }} style={{ width: '100%', padding: '12px', borderRadius: '6px', border: `2px solid ${theme.primary}`, backgroundColor: '#f0f4f8', color: theme.primary, fontSize: '16px', fontWeight: 800, cursor: 'pointer' }}>🏠 חזור לעמוד הראשי</button></li>
+            <li><a href="#opening" onClick={() => setIsMenuOpen(false)} style={{ display: 'block', textDecoration: 'none', color: theme.text, borderBottom: '1px solid #f1f5f9' }}>עמוד הפתיחה</a></li>
             <li><a href="#tefillah" onClick={() => setIsMenuOpen(false)} style={{ display: 'block', textDecoration: 'none', color: theme.text, borderBottom: '1px solid #f1f5f9' }}>תפילה קודם הלימוד</a></li>
             <li><a href="#mishnayot" onClick={() => setIsMenuOpen(false)} style={{ display: 'block', textDecoration: 'none', color: theme.text, borderBottom: '1px solid #f1f5f9' }}>לימוד משניות</a></li>
             <li><a href="#tehillim" onClick={() => setIsMenuOpen(false)} style={{ display: 'block', textDecoration: 'none', color: theme.text, borderBottom: '1px solid #f1f5f9' }}>תהילים</a></li>
@@ -761,16 +795,17 @@ export default function App() {
       <main style={{ flex: 1, padding: isMobile ? '20px' : '40px', fontSize: `${fontSize}px`, maxWidth: '900px', margin: '0 auto', lineHeight: '1.9' }}>
 
         <div className="print-only print-toc-page" style={{ flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '80vh', textAlign: 'center' }}>
-          <h1 style={{ color: theme.primary, fontSize: '40pt', marginBottom: '10px', fontFamily: theme.uiFont }}>חוברת לימוד</h1>
-          <div style={{ fontSize: '24pt', lineHeight: 1.4, marginBottom: passing ? '15px' : '40px', color: '#4a5568' }}>לעילוי נשמת {name}</div>
+          <h1 style={{ color: theme.primary, fontSize: photo ? '30pt' : '40pt', marginTop: photo ? 0 : undefined, marginBottom: '10px', fontFamily: theme.uiFont }}>חוברת לימוד</h1>
+          {photo && <img src={photo} alt={`תמונה של ${name}`} className={`cover-photo${passing ? ' cover-photo-small' : ''}`} />}
+          <div style={{ fontSize: '24pt', lineHeight: 1.4, marginBottom: passing || photo ? '12px' : '40px', color: '#4a5568' }}>לעילוי נשמת {name}</div>
           {passing && (
-            <div style={{ fontSize: '16pt', lineHeight: 1.5, marginBottom: '25px', color: '#4a5568', fontFamily: theme.uiFont }}>
+            <div style={{ fontSize: photo ? '14pt' : '16pt', lineHeight: 1.5, marginBottom: photo ? '15px' : '25px', color: '#4a5568', fontFamily: theme.uiFont }}>
               <div>{passedOn} ב{passing.hebrew}</div>
               <NextAzkara />
             </div>
           )}
-          <h2 style={{ color: theme.primary, fontSize: '28pt', borderBottom: `3px solid ${theme.accent}`, paddingBottom: '15px', marginBottom: '30px', display: 'inline-block' }}>תוכן עניינים</h2>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, fontSize: passing ? '18pt' : '20pt', lineHeight: passing ? '1.7' : '2.2' }}>
+          <h2 style={{ color: theme.primary, fontSize: photo ? '20pt' : '28pt', borderBottom: `3px solid ${theme.accent}`, paddingBottom: photo ? '8px' : '15px', marginBottom: photo ? '14px' : '30px', display: 'inline-block' }}>תוכן עניינים</h2>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, fontSize: photo ? '14pt' : passing ? '18pt' : '20pt', lineHeight: photo ? '1.6' : passing ? '1.7' : '2.2' }}>
             <li><a href="#tefillah" style={{ color: 'inherit', textDecoration: 'none' }}>תפילה קודם הלימוד</a></li><li><a href="#mishnayot" style={{ color: 'inherit', textDecoration: 'none' }}>לימוד משניות</a></li><li><a href="#tehillim" style={{ color: 'inherit', textDecoration: 'none' }}>תהילים</a></li>
             {includeZohar && <li><a href="#zohar" style={{ color: 'inherit', textDecoration: 'none' }}>זוהר</a></li>}
             <li><a href="#sium_tefillah" style={{ color: 'inherit', textDecoration: 'none' }}>תפילה בסיום הלימוד</a></li><li><a href="#hashkava" style={{ color: 'inherit', textDecoration: 'none' }}>השכבה</a></li><li><a href="#kaddish" style={{ color: 'inherit', textDecoration: 'none' }}>קדיש</a></li>
@@ -779,13 +814,30 @@ export default function App() {
           </ul>
         </div>
 
-        {passing && (
-          <div id="azkara-date" className="no-print" style={{ backgroundColor: theme.card, border: `1px solid ${theme.accent}`, borderRadius: '12px', padding: '18px', marginBottom: '35px', textAlign: 'center', color: theme.primary, fontFamily: theme.uiFont }}>
-            <div style={{ fontSize: '1.2rem', fontWeight: 700 }}>{name}</div>
-            <div>{passedOn} ב{passing.hebrew}</div>
-            <NextAzkara />
+        <section id="opening" className={`opening no-print${photo ? ' opening-with-photo' : ''}${photo && isPhotoWide ? ' opening-wide' : ''}`} aria-label="עמוד הפתיחה">
+          {photo && <img src={photo} alt={`תמונה של ${name}`} className="opening-photo" onLoad={(e) => setIsPhotoWide(e.currentTarget.naturalWidth > e.currentTarget.naturalHeight * 1.2)} />}
+          <div className="opening-words">
+            <button type="button" className={`candle${isFlameStill ? ' candle-still' : ''}`} aria-label={isFlameStill ? 'הפעלת תנועת הלהבה' : 'עצירת תנועת הלהבה'} title={isFlameStill ? 'הפעלת תנועת הלהבה' : 'עצירת תנועת הלהבה'} onClick={() => setIsFlameStill(!isFlameStill)}>
+              <svg viewBox="14 6 36 48" aria-hidden="true">
+                <g className="flame">
+                  <path d="M32 11c5 7 8 10 8 15a8 8 0 0 1-16 0c0-5 3-8 8-15z" fill="#d4af37" />
+                  <path d="M32 20c2.500 3.500 3.500 5 3.500 7a3.500 3.500 0 0 1-7 0c0-2 1-3.500 3.500-7z" fill="#fff6d8" />
+                </g>
+                <path d="M31 33h2v5h-2z" fill="#f9f6f0" />
+                <rect x="21" y="38" width="22" height="15" rx="2" fill="#f9f6f0" />
+              </svg>
+            </button>
+            <p className="opening-label">חוברת לימוד לעילוי נשמת</p>
+            <h1>{name}</h1>
+            {passing && (
+              <div id="azkara-date" className="opening-date">
+                <div>{passedOn} ב{passing.hebrew}</div>
+                <NextAzkara />
+              </div>
+            )}
+            <button type="button" className="opening-start" onClick={() => document.getElementById('tefillah')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}>להתחלת הלימוד <span aria-hidden="true">↓</span></button>
           </div>
-        )}
+        </section>
 
         <SectionCard id="tefillah" title="תפילה קודם הלימוד">
           {renderFormattedText(appData.tefillah[gender].replace(/\{\s*name\s*\}/g, name))}

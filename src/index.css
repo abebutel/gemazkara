@@ -137,3 +137,54 @@ code {
   .date-panel { animation: none; }
   .date-box .date-tabs button { transition: none; }
 }
+
+/* The optional photo in the form. */
+.photo-thumb { width: 40px; height: 40px; object-fit: contain; background: #edf2f7; border-radius: 6px; }
+.photo-hint { margin: 0; padding: 0 14px 12px; }
+.photo-error:not(:empty) { padding: 0 14px 12px; font-size: 0.95rem; font-weight: 600; color: #c53030; }
+
+/* The opening page of the booklet, on screen. */
+.opening { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: calc(100vh - 80px); min-height: calc(100svh - 80px); margin-bottom: 35px; padding: 28px; box-sizing: border-box; text-align: center; font-family: 'Assistant', sans-serif; font-size: 16px; line-height: 1.5; color: #f9f6f0; background: #1a365d; border-radius: 16px; }
+.opening-words { min-width: 0; max-width: 100%; }
+.opening-photo { max-width: 100%; max-height: 42vh; box-sizing: border-box; border: 2px solid #d4af37; border-radius: 6px; padding: 5px; background: #f9f6f0; }
+.opening-label { font-size: 1.15rem; }
+.opening h1 { margin: 4px 0 0; font-size: clamp(2.1rem, 9vw, 3.2rem); font-weight: 800; line-height: 1.2; letter-spacing: 0; color: #ffffff; overflow-wrap: anywhere; text-wrap: balance; }
+.opening-date { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(212, 175, 55, 0.6); font-size: 1.1rem; }
+.opening button { font-family: inherit; cursor: pointer; }
+.opening button:focus-visible { outline: 3px solid #ffffff; outline-offset: 3px; }
+.opening-start { min-height: 48px; margin-top: 24px; padding: 10px 26px; font-size: 1.1rem; font-weight: 700; color: #1a365d; background: #e6c75a; border: none; border-radius: 8px; transition: background-color 0.2s, transform 0.1s; }
+.opening-start:hover { background: #f0d67a; }
+.opening-start:active { transform: translateY(1px); }
+.candle { padding: 0 6px; margin-bottom: 10px; background: none; border: none; border-radius: 8px; line-height: 0; }
+.candle svg { width: 84px; height: 112px; }
+.flame { transform-box: fill-box; transform-origin: 50% 100%; animation: flame 2.8s ease-in-out infinite; }
+.candle-still .flame { animation-play-state: paused; }
+@keyframes flame {
+  0%, 100% { transform: scale(1) rotate(0); opacity: 1; }
+  25% { transform: scale(0.96, 1.05) rotate(-1.5deg); }
+  50% { transform: scale(1.03, 0.95) rotate(1deg); opacity: 0.9; }
+  75% { transform: scale(0.97, 1.03) rotate(1.8deg); }
+}
+.opening-with-photo .candle svg { width: 45px; height: 60px; }
+@media (max-width: 767px) {
+  .opening { min-height: calc(100vh - 105px); min-height: calc(100svh - 105px); padding: 20px 16px; }
+  .opening .opening-photo { max-height: 34vh; max-height: 34svh; }
+  .opening-with-photo { gap: 6px; }
+  .opening-with-photo .candle { margin-bottom: 2px; }
+  .opening-with-photo .candle svg { width: 33px; height: 44px; }
+  .opening-with-photo h1 { font-size: clamp(1.7rem, 7.5vw, 2.4rem); }
+  .opening-with-photo .opening-date { margin-top: 8px; padding-top: 8px; font-size: 1rem; }
+  .opening-with-photo .opening-start { margin-top: 14px; }
+}
+/* On a computer, a standing photo sits beside the words; a wide one stays above them. */
+@media (min-width: 1024px) {
+  .opening-with-photo:not(.opening-wide) { flex-direction: row; gap: 40px; padding: 40px; }
+  .opening-with-photo:not(.opening-wide) .opening-photo { max-width: 48%; max-height: calc(100vh - 170px); }
+  .opening-with-photo .opening-words { flex: 0 1 auto; }
+  .opening-with-photo h1 { font-size: clamp(2.1rem, 4vw, 2.8rem); }
+}
+@media (prefers-reduced-motion: reduce) { .flame { animation: none; } .opening-start { transition: none; } }
+
+/* The photo on the cover of the printed booklet. */
+.cover-photo-small { max-height: 5cm !important; }
+.cover-photo { max-width: 11cm; max-height: 7cm; margin: 0 auto 12px; border: 1px solid #d4af37; padding: 4px; }
