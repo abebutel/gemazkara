@@ -1,3 +1,10 @@
+# Shared booklet links need their preview picture
+User-agent: facebookexternalhit
+User-agent: WhatsApp
+User-agent: TelegramBot
+User-agent: Twitterbot
+Allow: /
+
 User-agent: *
 Allow: /
 Disallow: /*?name=

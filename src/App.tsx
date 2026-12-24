@@ -1,11 +1,18 @@
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import './App.css';
 
+// Names are written in Hebrew: letters, vowels, spaces and the marks used in names (' " - and so on).
+const NOT_HEBREW_NAME = /[^\u0590-\u05FF\uFB1D-\uFB4F\s'"’”״׳\-.,()]/g;
+const hebrewOnly = (text: string) => text.replace(NOT_HEBREW_NAME, '');
+const hasHebrewLetter = (text: string) => /[א-ת]/.test(text);
+
 export default function App() {
   const [name, setName] = useState('');
+  const [nameError, setNameError] = useState('');
+  const nameInput = useRef<HTMLInputElement>(null);
   const [gender, setGender] = useState<'male' | 'female'>('male');
   const [includeNeshama, setIncludeNeshama] = useState(false);
   const [includeZohar, setIncludeZohar] = useState(false);
@@ -67,27 +74,46 @@ export default function App() {
     }
   }, [isGenerated]);
 
+  // The address holds the booklet's details, so shared links and the browser's Back and Forward buttons work.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get('name')) {
-      setName(params.get('name') || '');
-      const urlGender = params.get('gender');
-      if (urlGender === 'male' || urlGender === 'female') setGender(urlGender);
+    const readAddress = () => {
+      const params = new URLSearchParams(window.location.search);
+      const urlName = hebrewOnly(params.get('name') || '').trim();
+      if (!hasHebrewLetter(urlName)) {
+        setIsMenuOpen(false);
+        setIsGenerated(false);
+        return;
+      }
+      setName(urlName);
+      setGender(params.get('gender') === 'female' ? 'female' : 'male');
+      setNusach(params.get('nusach') === 'baladi' ? 'baladi' : 'shami');
       setIncludeNeshama(params.get('neshama') === 'true');
       setIncludeZohar(params.get('zohar') === 'true');
       setIncludeTfilot(params.get('tfilot') === 'true');
-      const urlNusach = params.get('nusach');
-      if (urlNusach === 'baladi' || urlNusach === 'shami') setNusach(urlNusach);
       setIsGenerated(true);
-    }
+    };
+    readAddress();
+    window.addEventListener('popstate', readAddress);
+    return () => window.removeEventListener('popstate', readAddress);
   }, []);
 
+  const handleNameChange = (typed: string) => {
+    const cleaned = hebrewOnly(typed);
+    setName(cleaned);
+    setNameError(cleaned === typed ? '' : 'יש להקליד את השם באותיות עבריות בלבד');
+  };
+
   const handleGenerate = () => {
-    if (name) {
-      setIsGenerated(true);
-      const newUrl = `${window.location.pathname}?name=${encodeURIComponent(name)}&gender=${gender}&neshama=${includeNeshama}&zohar=${includeZohar}&tfilot=${includeTfilot}&nusach=${nusach}`;
-      window.history.pushState({ path: newUrl }, '', newUrl);
+    if (!hasHebrewLetter(name)) {
+      setNameError('יש להקליד את שם הנפטר/ת בעברית');
+      nameInput.current?.focus();
+      return;
     }
+    setNameError('');
+    setName(name.trim());
+    setIsGenerated(true);
+    const newUrl = `${window.location.pathname}?name=${encodeURIComponent(name.trim())}&gender=${gender}&neshama=${includeNeshama}&zohar=${includeZohar}&tfilot=${includeTfilot}&nusach=${nusach}`;
+    window.history.pushState({ path: newUrl }, '', newUrl);
   };
 
   const handleReset = () => {
@@ -159,7 +185,7 @@ export default function App() {
 
   const toGematria = (num: number): string => {
     if (num <= 0) return '';
-    let n = num % 1000;
+    const n = num % 1000;
     const units = ["", "א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט"];
     const tens = ["", "י", "כ", "ל", "מ", "נ", "ס", "ע", "פ", "צ"];
     const hundreds = ["", "ק", "ר", "ש", "ת", "תק", "תר", "תש", "תת", "תתק"];
@@ -212,6 +238,7 @@ export default function App() {
     bg: '#f9f6f0',
     primary: '#1a365d',
     accent: '#d4af37',
+    goldText: '#8a6a0f', // darker gold: the bright one is too faint for words on white
     card: '#ffffff',
     text: '#2d3748',
     uiFont: "'Assistant', sans-serif",
@@ -377,7 +404,7 @@ export default function App() {
           inNeshamaSection = true;
         }
         const h3Element = (
-          <h3 className="print-heading" style={{ color: theme.accent, textAlign: 'center', fontSize: '1.8rem', marginBottom: '15px', marginTop: '35px' }}>
+          <h3 className="print-heading" style={{ color: theme.goldText, textAlign: 'center', fontSize: '1.8rem', marginBottom: '15px', marginTop: '35px' }}>
             ~ {headerText} ~
           </h3>
         );
@@ -454,13 +481,14 @@ export default function App() {
   if (!isGenerated) {
     return (
       <div style={{ minHeight: '100vh', backgroundColor: theme.bg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', fontFamily: theme.uiFont, padding: '20px', direction: 'rtl', gap: '20px' }}>
-        <div style={{ backgroundColor: theme.card, padding: '40px 30px', borderRadius: '16px', boxShadow: '0 10px 30px rgba(0,0,0,0.06)', width: '100%', maxWidth: '450px', textAlign: 'center', borderTop: `6px solid ${theme.primary}` }}>
+        <div style={{ backgroundColor: theme.card, padding: '40px 30px', borderRadius: '16px', boxShadow: '0 10px 30px rgba(0,0,0,0.06)', width: '100%', maxWidth: '450px', boxSizing: 'border-box', textAlign: 'center', borderTop: `6px solid ${theme.primary}` }}>
           <h1 style={{ color: theme.primary, marginBottom: '15px', fontSize: '2.5rem', fontWeight: 800 }}>חוברת לימוד</h1>
           <p style={{ color: '#718096', marginBottom: '35px', fontSize: '1.2rem' }}>לעילוי נשמת הנפטר</p>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', textAlign: 'right' }}>
             <div>
-              <label style={{ display: 'block', marginBottom: '8px', color: theme.primary, fontWeight: 600 }}>שם הנפטר/ת (לדוגמה: אדם בן רחל)</label>
-              <input type="text" value={name} onChange={(e) => setName(e.target.value)} style={{ width: '100%', padding: '14px', fontSize: '16px', borderRadius: '8px', border: '1px solid #cbd5e0', backgroundColor: '#f8fafc', color: theme.text, boxSizing: 'border-box', fontFamily: theme.uiFont }} />
+              <label htmlFor="deceased-name" style={{ display: 'block', marginBottom: '8px', color: theme.primary, fontWeight: 600 }}>שם הנפטר/ת (לדוגמה: אדם בן רחל)</label>
+              <input id="deceased-name" ref={nameInput} type="text" lang="he" dir="rtl" maxLength={80} value={name} onChange={(e) => handleNameChange(e.target.value)} aria-invalid={!!nameError} aria-describedby="name-error" style={{ width: '100%', padding: '14px', fontSize: '16px', borderRadius: '8px', border: `1px solid ${nameError ? '#c53030' : '#cbd5e0'}`, backgroundColor: '#f8fafc', color: theme.text, boxSizing: 'border-box', fontFamily: theme.uiFont }} />
+              <p id="name-error" role="alert" style={{ color: '#c53030', fontSize: '0.95rem', fontWeight: 600, marginTop: nameError ? '6px' : 0 }}>{nameError}</p>
             </div>
             <div>
               <label style={{ display: 'block', marginBottom: '8px', color: theme.primary, fontWeight: 600 }}>מין</label>
@@ -492,7 +520,7 @@ export default function App() {
           </div>
         </div>
         <p style={{ color: '#718096', fontSize: '1.05rem', margin: '5px 0' }}>תודה ל<a href="https://nosachteiman.co.il/" target="_blank" rel="noopener noreferrer" style={{ color: theme.primary, fontWeight: 'bold', textDecoration: 'underline' }}>נוסח תימן</a> על הטקסט</p>
-        <div style={{ backgroundColor: theme.card, padding: '25px', borderRadius: '16px', boxShadow: '0 6px 20px rgba(0,0,0,0.04)', width: '100%', maxWidth: '450px', textAlign: 'center', borderTop: `4px solid ${theme.accent}` }}>
+        <div style={{ backgroundColor: theme.card, padding: '25px', borderRadius: '16px', boxShadow: '0 6px 20px rgba(0,0,0,0.04)', width: '100%', maxWidth: '450px', boxSizing: 'border-box', textAlign: 'center', borderTop: `4px solid ${theme.accent}` }}>
           <h2 style={{ color: theme.primary, marginBottom: '10px', fontSize: '1.4rem', fontWeight: 700 }}>מחשבון תאריך עברי</h2>
           <div style={{ display: 'flex', gap: '10px', marginBottom: '15px', textAlign: 'right' }}>
             <div style={{ flex: 1 }}><label style={{ display: 'block', fontSize: '0.9rem', color: theme.primary, marginBottom: '5px' }}>שנה</label><input type="number" placeholder="2026" value={calcYear} onChange={(e) => setCalcYear(e.target.value)} style={{ width: '100%', padding: '10px', fontSize: '16px', borderRadius: '6px', border: '1px solid #cbd5e0', backgroundColor: '#fff', color: theme.text, boxSizing: 'border-box' }} /></div>
@@ -533,7 +561,7 @@ export default function App() {
           .booklet-section { page-break-before: always; box-shadow: none !important; padding: 40px 0 0 !important; border-top: 3px solid #1a365d !important; border-radius: 0 !important; margin-bottom: 0 !important; }
           .print-toc-page, .print-back-cover { page-break-before: always; border: none !important; padding: 40px 0 !important; }
           p { line-height: 2 !important; font-size: 14pt !important; }
-          .print-heading { color: #d4af37 !important; }
+          .print-heading { color: #8a6a0f !important; }
           .print-section-title { color: #1a365d !important; border-bottom-color: #d4af37 !important; }
           .print-only { display: flex !important; }
           #root { border: none !important; }
@@ -548,7 +576,7 @@ export default function App() {
 
       {isMobile ? (
         <header className="no-print" style={{ position: 'sticky', top: 0, backgroundColor: theme.card, borderBottom: '1px solid #e2e8f0', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', zIndex: 1000, boxShadow: '0 2px 10px rgba(0,0,0,0.05)' }}>
-          <button onClick={() => setIsMenuOpen(!isMenuOpen)} style={{ background: 'none', border: 'none', fontSize: '28px', color: theme.primary, cursor: 'pointer' }}>☰</button>
+          <button onClick={() => setIsMenuOpen(!isMenuOpen)} aria-label="תפריט" aria-expanded={isMenuOpen} style={{ background: 'none', border: 'none', fontSize: '28px', color: theme.primary, cursor: 'pointer' }}>☰</button>
           <div style={{ display: 'flex', gap: '8px', fontFamily: theme.uiFont, alignItems: 'center' }}>
             <button onClick={handleShare} style={{ padding: '6px 10px', borderRadius: '6px', border: 'none', backgroundColor: theme.primary, color: 'white', fontSize: '14px', fontWeight: 600, cursor: 'pointer' }}>🔗 שתף</button>
             <button onClick={handleDownload} disabled={isMakingPdf} style={{ padding: '6px 10px', borderRadius: '6px', border: `1px solid ${theme.primary}`, backgroundColor: 'white', color: theme.primary, fontSize: '14px', fontWeight: 600, cursor: 'pointer' }}>{isMakingPdf ? '⏳ מכין...' : '📥 הורד'}</button>
@@ -630,7 +658,7 @@ export default function App() {
             const blockData = getMishnayotForLetter(char, index, letters);
             return (
               <div key={`mishnah-${index}`} style={{ marginBottom: '35px' }}>
-                <h3 className="print-heading" style={{ color: theme.accent, textAlign: 'center', fontSize: '1.8rem', marginBottom: '15px' }}>~ אות {char} ~</h3>
+                <h3 className="print-heading" style={{ color: theme.goldText, textAlign: 'center', fontSize: '1.8rem', marginBottom: '15px' }}>~ אות {char} ~</h3>
                 {blockData ? blockData.map((text: string, i: number) => <div key={i}>{renderFormattedText(text, { enlargeFirstLetter: i === 0 })}</div>) : <p>הטקסט יתווסף בהמשך</p>}
               </div>
             );
@@ -644,7 +672,7 @@ export default function App() {
           <p style={{ textAlign: 'center', marginBottom: '35px', fontWeight: 700, color: theme.primary }}>{appData.tehillimIntro}</p>
           {letters.map((char: string, index: number) => (
             <div key={`tehillim-${index}`} style={{ marginBottom: '30px' }}>
-              <h3 className="print-heading" style={{ color: theme.accent, textAlign: 'center', fontSize: '1.8rem', marginBottom: '15px' }}>~ אות {char} ~</h3>
+              <h3 className="print-heading" style={{ color: theme.goldText, textAlign: 'center', fontSize: '1.8rem', marginBottom: '15px' }}>~ אות {char} ~</h3>
               {tehillimData[char] ? tehillimData[char].map((text: string, i: number) => <div key={i}>{renderFormattedText(text, { forceCenter: true })}</div>) : <p>הטקסט יתווסף בהמשך</p>}
             </div>
           ))}
@@ -653,7 +681,7 @@ export default function App() {
               <h3 className="print-heading" style={{ color: theme.primary, textAlign: 'center', fontSize: '2rem', marginBottom: '25px' }}>~ תהילים לאותיות נשמה ~</h3>
               {['נ', 'ש', 'מ', 'ה'].map((char: string, index: number) => (
                 <div key={`tehillim-neshama-${index}`} style={{ marginBottom: '30px' }}>
-                  <h3 className="print-heading" style={{ color: theme.accent, textAlign: 'center', fontSize: '1.8rem', marginBottom: '15px' }}>~ אות {char} ~</h3>
+                  <h3 className="print-heading" style={{ color: theme.goldText, textAlign: 'center', fontSize: '1.8rem', marginBottom: '15px' }}>~ אות {char} ~</h3>
                   {tehillimData[char] ? tehillimData[char].map((text: string, i: number) => <div key={i}>{renderFormattedText(text, { forceCenter: true })}</div>) : <p>הטקסט יתווסף בהמשך</p>}
                 </div>
               ))}

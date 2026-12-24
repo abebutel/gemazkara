@@ -15,7 +15,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const name = typeof body?.name === 'string' ? body.name.trim() : '';
-  if (!body || !name || name.length > MAX_NAME) return new Response('Bad request', { status: 400 });
+  if (!body || !/[א-ת]/.test(name) || /[a-z<>]/i.test(name) || name.length > MAX_NAME) return new Response('Bad request', { status: 400 });
 
   const query = new URLSearchParams({
     name,
@@ -41,7 +41,7 @@ export async function POST(request: Request): Promise<Response> {
     }
     await page.setRequestInterception(true);
     // Our own PDF visits must not count as visitors.
-    page.on('request', (r) => void (r.url().includes('/_vercel/') ? r.abort() : r.continue()));
+    page.on('request', (r) => void (/\/_vercel\/|registerSW/.test(r.url()) ? r.abort() : r.continue()));
     // The name is handed to the page inside the browser, so it never appears in a web address or a log.
     await page.evaluateOnNewDocument((q) => history.replaceState(null, '', `/?${q}`), query.toString());
     await page.goto(`${ORIGIN}/`, { waitUntil: 'networkidle0', timeout: 30_000 });
