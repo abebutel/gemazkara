@@ -216,11 +216,12 @@ export default function App() {
     }
   };
 
+  const pdfName = `חוברת לימוד - ${name.replace(/[\\/:*?"<>|]/g, '')}`;
   const handlePrint = async () => {
     if (isNativeApp) {
       const win = window as any;
       if (win.cordova && win.cordova.plugins && win.cordova.plugins.printer) {
-        win.cordova.plugins.printer.print();
+        win.cordova.plugins.printer.print(null, { name: pdfName });
       } else {
         alert("תכונת ההדפסה לא זמינה כרגע במכשיר זה.");
       }
@@ -243,7 +244,7 @@ export default function App() {
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement('a');
       link.href = url;
-      link.download = `חוברת לימוד - ${name.replace(/[\\/:*?"<>|]/g, '')}.pdf`;
+      link.download = `${pdfName}.pdf`;
       document.body.appendChild(link);
       link.click();
       link.remove();
