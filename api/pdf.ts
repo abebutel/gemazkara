@@ -34,6 +34,11 @@ export async function POST(request: Request): Promise<Response> {
   });
   try {
     const page = await browser.newPage();
+    // Preview copies of the site sit behind a Vercel login; reuse the visitor's own pass there.
+    const pass = request.headers.get('cookie')?.match(/_vercel_jwt=([^;]+)/)?.[1];
+    if (process.env.VERCEL_ENV === 'preview' && pass) {
+      await browser.setCookie({ name: '_vercel_jwt', value: pass, domain: new URL(ORIGIN).hostname, path: '/', secure: true });
+    }
     await page.setRequestInterception(true);
     // Our own PDF visits must not count as visitors.
     page.on('request', (r) => void (r.url().includes('/_vercel/') ? r.abort() : r.continue()));
