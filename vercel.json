@@ -1,0 +1,5 @@
+{
+  "functions": {
+    "api/pdf.ts": { "maxDuration": 60, "includeFiles": "node_modules/@sparticuz/chromium/bin/**" }
+  }
+}

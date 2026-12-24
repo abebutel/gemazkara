@@ -15,6 +15,7 @@ export default function App() {
   const [fontSize, setFontSize] = useState(20);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+  const [isMakingPdf, setIsMakingPdf] = useState(false);
 
   const [calcDay, setCalcDay] = useState('');
   const [calcMonth, setCalcMonth] = useState('');
@@ -128,6 +129,34 @@ export default function App() {
     }
   };
 
+  const handleDownload = async () => {
+    if (isNativeApp) return handlePrint();
+    if (isMakingPdf) return;
+    setIsMakingPdf(true);
+    try {
+      const response = await fetch('/api/pdf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, gender, nusach, neshama: includeNeshama, zohar: includeZohar, tfilot: includeTfilot })
+      });
+      if (!response.ok) throw new Error(`PDF failed: ${response.status}`);
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `חוברת לימוד - ${name.replace(/[\\/:*?"<>|]/g, '')}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) {
+      console.error('PDF error:', error);
+      alert('לא הצלחנו להכין את הקובץ כרגע. ייפתח חלון ההדפסה, ואפשר לבחור בו "שמירה כ-PDF".');
+      window.print();
+    } finally {
+      setIsMakingPdf(false);
+    }
+  };
+
   const toGematria = (num: number): string => {
     if (num <= 0) return '';
     let n = num % 1000;
@@ -148,7 +177,7 @@ export default function App() {
 
   useEffect(() => {
     const link = document.createElement('link');
-    link.href = 'https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;800&family=Frank+Ruhl+Libre:wght@400;700&display=swap';
+    link.href = 'https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;800&family=Frank+Ruhl+Libre:wght@400;700&family=Noto+Serif+Hebrew:wght@400;700&display=swap';
     link.rel = 'stylesheet';
     document.head.appendChild(link);
   }, []);
@@ -186,7 +215,8 @@ export default function App() {
     card: '#ffffff',
     text: '#2d3748',
     uiFont: "'Assistant', sans-serif",
-    bookFont: "'Frank Ruhl Libre', serif"
+    // Frank Ruhl Libre has no cantillation marks; Noto Serif Hebrew supplies them.
+    bookFont: "'Frank Ruhl Libre', 'Noto Serif Hebrew', serif"
   };
 
   interface RenderOptions {
@@ -500,13 +530,18 @@ export default function App() {
         @media print {
           header, nav, .no-print { display: none !important; }
           body, html, main, div { background-color: white !important; color: black !important; }
-          .booklet-section { page-break-before: always; box-shadow: none !important; padding: 40px 0 !important; border-top: 3px solid #1a365d !important; border-bottom: 3px solid #1a365d !important; border-radius: 0 !important; margin-bottom: 0 !important; }
+          .booklet-section { page-break-before: always; box-shadow: none !important; padding: 40px 0 0 !important; border-top: 3px solid #1a365d !important; border-radius: 0 !important; margin-bottom: 0 !important; }
           .print-toc-page, .print-back-cover { page-break-before: always; border: none !important; padding: 40px 0 !important; }
           p { line-height: 2 !important; font-size: 14pt !important; }
           .print-heading { color: #d4af37 !important; }
           .print-section-title { color: #1a365d !important; border-bottom-color: #d4af37 !important; }
           .print-only { display: flex !important; }
-          @page { margin: 2cm; }
+          #root { border: none !important; }
+          .print-heading, .print-section-title { break-after: avoid; }
+          p { orphans: 2; widows: 2; }
+          .booklet-section br:last-child { display: none; }
+          @page { size: A4; margin: 2cm; @bottom-center { content: counter(page); font-family: 'Assistant', sans-serif; font-size: 11pt; color: #4a5568; } }
+          @page :first { @bottom-center { content: none; } }
         }
         .print-only { display: none; }
       `}</style>
@@ -516,7 +551,7 @@ export default function App() {
           <button onClick={() => setIsMenuOpen(!isMenuOpen)} style={{ background: 'none', border: 'none', fontSize: '28px', color: theme.primary, cursor: 'pointer' }}>☰</button>
           <div style={{ display: 'flex', gap: '8px', fontFamily: theme.uiFont, alignItems: 'center' }}>
             <button onClick={handleShare} style={{ padding: '6px 10px', borderRadius: '6px', border: 'none', backgroundColor: theme.primary, color: 'white', fontSize: '14px', fontWeight: 600, cursor: 'pointer' }}>🔗 שתף</button>
-            <button onClick={handlePrint} style={{ padding: '6px 10px', borderRadius: '6px', border: `1px solid ${theme.primary}`, backgroundColor: 'white', color: theme.primary, fontSize: '14px', fontWeight: 600, cursor: 'pointer' }}>📥 הורד</button>
+            <button onClick={handleDownload} disabled={isMakingPdf} style={{ padding: '6px 10px', borderRadius: '6px', border: `1px solid ${theme.primary}`, backgroundColor: 'white', color: theme.primary, fontSize: '14px', fontWeight: 600, cursor: 'pointer' }}>{isMakingPdf ? '⏳ מכין...' : '📥 הורד'}</button>
             <button onClick={() => setFontSize(f => f + 2)} style={{ padding: '6px 10px', borderRadius: '6px', border: `1px solid ${theme.primary}`, color: theme.primary, background: 'transparent', fontSize: '14px', fontWeight: 600 }}>A+</button>
             <button onClick={() => setFontSize(f => Math.max(14, f - 2))} style={{ padding: '6px 10px', borderRadius: '6px', border: `1px solid ${theme.primary}`, color: theme.primary, background: 'transparent', fontSize: '14px', fontWeight: 600 }}>A-</button>
           </div>
@@ -545,7 +580,8 @@ export default function App() {
             {!isNativeApp && (
               <>
                 <button onClick={handleShare} style={{ width: '100%', padding: '10px', marginBottom: '10px', borderRadius: '6px', border: 'none', backgroundColor: theme.primary, color: 'white', fontSize: '16px', fontWeight: 600, cursor: 'pointer' }}>🔗 שתף קישור</button>
-                <button onClick={handlePrint} style={{ width: '100%', padding: '10px', borderRadius: '6px', border: `1px solid ${theme.primary}`, backgroundColor: 'transparent', color: theme.primary, fontSize: '16px', fontWeight: 600, cursor: 'pointer' }}>📥 הורד כ-PDF</button>
+                <button onClick={handleDownload} disabled={isMakingPdf} style={{ width: '100%', padding: '10px', borderRadius: '6px', border: `1px solid ${theme.primary}`, backgroundColor: 'transparent', color: theme.primary, fontSize: '16px', fontWeight: 600, cursor: 'pointer' }}>{isMakingPdf ? '⏳ מכין את הקובץ...' : '📥 הורד כ-PDF'}</button>
+                <button onClick={handlePrint} style={{ width: '100%', padding: '10px', marginTop: '10px', borderRadius: '6px', border: `1px solid ${theme.primary}`, backgroundColor: 'transparent', color: theme.primary, fontSize: '16px', fontWeight: 600, cursor: 'pointer' }}>🖨️ הדפס</button>
               </>
             )}
           </div>
@@ -576,11 +612,11 @@ export default function App() {
           <p style={{ fontSize: '24pt', marginBottom: '40px', color: '#4a5568' }}>לעילוי נשמת {name}</p>
           <h2 style={{ color: theme.primary, fontSize: '28pt', borderBottom: `3px solid ${theme.accent}`, paddingBottom: '15px', marginBottom: '30px', display: 'inline-block' }}>תוכן עניינים</h2>
           <ul style={{ listStyle: 'none', padding: 0, margin: 0, fontSize: '20pt', lineHeight: '2.2' }}>
-            <li>תפילה קודם הלימוד</li><li>לימוד משניות</li><li>תהילים</li>
-            {includeZohar && <li>זוהר</li>}
-            <li>תפילה בסיום הלימוד</li><li>השכבה</li><li>קדיש</li>
-            {includeTfilot && <li>מנחה</li>}
-            {includeTfilot && <li>ערבית</li>}
+            <li><a href="#tefillah" style={{ color: 'inherit', textDecoration: 'none' }}>תפילה קודם הלימוד</a></li><li><a href="#mishnayot" style={{ color: 'inherit', textDecoration: 'none' }}>לימוד משניות</a></li><li><a href="#tehillim" style={{ color: 'inherit', textDecoration: 'none' }}>תהילים</a></li>
+            {includeZohar && <li><a href="#zohar" style={{ color: 'inherit', textDecoration: 'none' }}>זוהר</a></li>}
+            <li><a href="#sium_tefillah" style={{ color: 'inherit', textDecoration: 'none' }}>תפילה בסיום הלימוד</a></li><li><a href="#hashkava" style={{ color: 'inherit', textDecoration: 'none' }}>השכבה</a></li><li><a href="#kaddish" style={{ color: 'inherit', textDecoration: 'none' }}>קדיש</a></li>
+            {includeTfilot && <li><a href="#mincha" style={{ color: 'inherit', textDecoration: 'none' }}>מנחה</a></li>}
+            {includeTfilot && <li><a href="#arvit" style={{ color: 'inherit', textDecoration: 'none' }}>ערבית</a></li>}
           </ul>
         </div>
 
@@ -683,7 +719,7 @@ export default function App() {
         <div className="print-only print-back-cover" style={{ flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '80vh', textAlign: 'center', fontFamily: theme.uiFont }}>
           <h2 style={{ color: theme.primary, fontSize: '24pt', marginBottom: '15px' }}>{'הוכן ע״י www.azkarapp.com'}</h2>
           <p style={{ fontSize: '16pt', color: '#4a5568', marginBottom: '40px' }}>ליצירת חוברת משלכם, סרקו את הקוד:</p>
-          <img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=https://azkarapp.com" alt="QR Code" style={{ width: '200px', height: '200px', border: '1px solid #e2e8f0', padding: '10px', borderRadius: '8px', backgroundColor: 'white' }} />
+          <img src="/qr.svg" alt="QR Code" style={{ width: '200px', height: '200px', border: '1px solid #e2e8f0', padding: '10px', borderRadius: '8px', backgroundColor: 'white' }} />
         </div>
 
       </main>
