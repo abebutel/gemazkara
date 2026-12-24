@@ -25,17 +25,17 @@ export default function App() {
 
   const isNativeApp = Capacitor.isNativePlatform();
 
-  // S3 Data States
+  // Text data states
   const [appData, setAppData] = useState<any>(null);
   const [isLoadingData, setIsLoadingData] = useState(true);
 
-  // Fetch Data from S3
+  // Load the texts. They ship with the app (src/data.json), so there is no outside server to lose.
   useEffect(() => {
-    fetch('https://duol4ui4c7l6x.cloudfront.net/data.json')
-      .then(response => response.json())
-      .then(data => {
+    import('./data.json')
+      .then(module => {
+        const data: any = { ...module.default };
         // --- FRONTEND DATA PATCHER ---
-        // Fixes S3 data formatting issues on the fly without bloating the UI code
+        // Fixes text formatting issues on the fly without bloating the UI code
         if (data.mishnahOutro) {
           data.mishnahOutro = data.mishnahOutro
             .replace(/\*פרק "יש מעלין"\*/g, '~פרק "יש מעלין"~')
