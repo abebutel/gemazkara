@@ -1,10 +1,13 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { useState, useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { formatHebrew, isLeapYear, longestMonth, monthName, monthsOf, needsYear, nextAzkara, readHebrew, toGematria, toGregorian, toHebrew } from './hebrewDate';
 import { keepPhoto, keptPhoto, readPhoto } from './photo';
 import './App.css';
+
+// The Android app's own code (PdfSaverPlugin.java): makes the PDF on the phone and puts it in Downloads.
+const PdfSaver = registerPlugin<{ save(file: { name: string }): Promise<{ uri: string }>; open(file: { uri: string }): Promise<void> }>('PdfSaver');
 
 // Names are written in Hebrew: letters, vowels, spaces and the marks used in names (' " - and so on).
 const NOT_HEBREW_NAME = /[^\u0590-\u05FF\uFB1D-\uFB4F\s'"’”״׳\-.,()]/g;
@@ -33,6 +36,7 @@ export default function App() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [isMakingPdf, setIsMakingPdf] = useState(false);
+  const [savedPdf, setSavedPdf] = useState<{ name: string; uri: string } | null>(null);
 
   const [photo, setPhoto] = useState('');
   const [isPhotoWide, setIsPhotoWide] = useState(false);
@@ -231,9 +235,21 @@ export default function App() {
   };
 
   const handleDownload = async () => {
-    if (isNativeApp) return handlePrint();
     if (isMakingPdf) return;
     setIsMakingPdf(true);
+    if (isNativeApp) {
+      setSavedPdf(null);
+      try {
+        const { uri } = await PdfSaver.save({ name: pdfName });
+        setSavedPdf({ name: pdfName, uri });
+      } catch (error) {
+        console.error('PDF error:', error);
+        handlePrint(); // the print screen can also save a PDF
+      } finally {
+        setIsMakingPdf(false);
+      }
+      return;
+    }
     try {
       const response = await fetch('/api/pdf', {
         method: 'POST',
@@ -255,6 +271,15 @@ export default function App() {
       window.print();
     } finally {
       setIsMakingPdf(false);
+    }
+  };
+
+  const openSavedPdf = async () => {
+    try {
+      await PdfSaver.open({ uri: savedPdf!.uri });
+    } catch (error) {
+      console.error('Open error:', error);
+      alert('לא נמצאה אפליקציה לפתיחת קובצי PDF. הקובץ שמור בתיקיית ההורדות.');
     }
   };
 
@@ -581,7 +606,7 @@ export default function App() {
   const NextAzkara = () => passing && (
     <>
       <div style={{ fontSize: '1.05rem', marginTop: '6px', lineHeight: 1.5 }}>
-        {passing.isToday ? <strong>האזכרה היום, {passing.next}</strong> : <>האזכרה הבאה: <strong>{passing.next}</strong><br />{passing.nextGregorian} (מתחילה בערב שלפני)</>}
+        {passing.isToday ? <strong>האזכרה היום, {passing.next}</strong> : <>האזכרה הבאה: <strong>{passing.next}</strong><br />{passing.nextGregorian} <span style={{ display: 'inline-block' }}>(מתחילה בערב שלפני)</span></>}
       </div>
       {passing.adarNote && <div style={{ fontSize: '0.9rem', marginTop: '6px', lineHeight: 1.5 }}>בשנה מעוברת מנהג הספרדים והתימנים באדר ב׳, ומנהג האשכנזים באדר א׳. כדאי לשאול רב.</div>}
     </>
@@ -816,6 +841,16 @@ export default function App() {
           </ul>
         </nav>
       )}
+
+      <div className="saved-pdf no-print" role="status">
+        {savedPdf?.name === pdfName && (
+          <div>
+            <span>ה־PDF נשמר בתיקיית ההורדות</span>
+            <button type="button" onClick={openSavedPdf}>פתיחה</button>
+            <button type="button" aria-label="סגירת ההודעה" onClick={() => setSavedPdf(null)}>✕</button>
+          </div>
+        )}
+      </div>
 
       <main style={{ flex: 1, padding: isMobile ? '20px' : '40px', fontSize: `${fontSize}px`, maxWidth: '900px', margin: '0 auto', lineHeight: '1.9' }}>
 

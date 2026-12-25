@@ -143,6 +143,15 @@ code {
 .photo-hint { margin: 0; padding: 0 14px 12px; }
 .photo-error:not(:empty) { padding: 0 14px 12px; font-size: 0.95rem; font-weight: 600; color: #c53030; }
 
+/* The Android app's message after a PDF was saved. */
+.saved-pdf { position: fixed; right: 12px; bottom: 12px; left: 12px; z-index: 1001; display: flex; justify-content: center; pointer-events: none; font-family: 'Assistant', sans-serif; }
+.saved-pdf > div { display: flex; align-items: center; gap: 4px; padding: 6px 16px 6px 6px; font-size: 16px; line-height: 1.4; color: #ffffff; background: #1a365d; border: 1px solid #e6c75a; border-radius: 10px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); pointer-events: auto; animation: saved-pdf-in 0.25s ease-out; }
+.saved-pdf button { min-width: 44px; min-height: 44px; font: inherit; color: #ffffff; background: none; border: none; cursor: pointer; }
+.saved-pdf span + button { margin-right: 10px; padding: 0 16px; font-weight: 700; color: #1a365d; background: #e6c75a; border-radius: 6px; }
+.saved-pdf button:focus-visible { outline: 3px solid #ffffff; outline-offset: 2px; }
+@keyframes saved-pdf-in { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .saved-pdf > div { animation: none; } }
+
 /* The opening page of the booklet, on screen. */
 .opening { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; min-height: calc(100vh - 80px); min-height: calc(100svh - 80px); margin-bottom: 35px; padding: 28px; box-sizing: border-box; text-align: center; font-family: 'Assistant', sans-serif; font-size: 16px; line-height: 1.5; color: #f9f6f0; background: #1a365d; border-radius: 16px; }
 .opening-words { min-width: 0; max-width: 100%; }
