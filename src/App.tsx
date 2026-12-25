@@ -274,6 +274,18 @@ export default function App() {
     }
   };
 
+  // Android's text size setting also enlarges the PDF, which pushed the cover onto a second page.
+  // Measure it, so the print styles can cancel it. The screen keeps the size the reader chose.
+  useEffect(() => {
+    if (!isNativeApp) return;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;visibility:hidden;font-size:100px;line-height:1';
+    probe.textContent = 'א';
+    document.body.append(probe);
+    document.documentElement.style.setProperty('--text-zoom', String(probe.offsetHeight / 100 || 1));
+    probe.remove();
+  }, [isNativeApp]);
+
   const openSavedPdf = async () => {
     try {
       await PdfSaver.open({ uri: savedPdf!.uri });
@@ -763,6 +775,10 @@ export default function App() {
         details > summary { list-style: none; }
         details > summary::-webkit-details-marker { display: none; }
         @media print {
+          body { zoom: calc(1 / var(--text-zoom, 1)); }
+          main { max-width: calc(900px * var(--text-zoom, 1)) !important; }
+          .print-toc-page, .print-back-cover { min-height: calc(80vh * var(--text-zoom, 1)) !important; }
+          .print-back-cover img { zoom: var(--text-zoom, 1); }
           header, nav, .no-print { display: none !important; }
           body, html, main, div { background-color: white !important; color: black !important; }
           .booklet-section { page-break-before: always; box-shadow: none !important; padding: 40px 0 0 !important; border-top: 3px solid #1a365d !important; border-radius: 0 !important; margin-bottom: 0 !important; }
@@ -865,7 +881,7 @@ export default function App() {
             </div>
           )}
           <h2 style={{ color: theme.primary, fontSize: photo ? '20pt' : '28pt', borderBottom: `3px solid ${theme.accent}`, paddingBottom: photo ? '8px' : '15px', marginBottom: photo ? '14px' : '30px', display: 'inline-block' }}>תוכן עניינים</h2>
-          <ul style={{ listStyle: 'none', padding: 0, margin: 0, fontSize: photo ? '14pt' : passing ? '18pt' : '20pt', lineHeight: photo ? '1.6' : passing ? '1.7' : '2.2' }}>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, fontSize: photo ? '14pt' : passing ? '18pt' : '20pt', lineHeight: photo ? '1.6' : passing ? '1.7' : '2' }}>
             <li><a href="#tefillah" style={{ color: 'inherit', textDecoration: 'none' }}>תפילה קודם הלימוד</a></li><li><a href="#mishnayot" style={{ color: 'inherit', textDecoration: 'none' }}>לימוד משניות</a></li><li><a href="#tehillim" style={{ color: 'inherit', textDecoration: 'none' }}>תהילים</a></li>
             {includeZohar && <li><a href="#zohar" style={{ color: 'inherit', textDecoration: 'none' }}>זוהר</a></li>}
             <li><a href="#sium_tefillah" style={{ color: 'inherit', textDecoration: 'none' }}>תפילה בסיום הלימוד</a></li><li><a href="#hashkava" style={{ color: 'inherit', textDecoration: 'none' }}>השכבה</a></li><li><a href="#kaddish" style={{ color: 'inherit', textDecoration: 'none' }}>קדיש</a></li>

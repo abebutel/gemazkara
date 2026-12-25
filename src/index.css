@@ -195,5 +195,5 @@ code {
 @media (prefers-reduced-motion: reduce) { .flame { animation: none; } .opening-start { transition: none; } }
 
 /* The photo on the cover of the printed booklet. */
-.cover-photo-small { max-height: 5cm !important; }
-.cover-photo { max-width: 11cm; max-height: 7cm; margin: 0 auto 12px; border: 1px solid #d4af37; padding: 4px; }
+.cover-photo-small { max-height: calc(5cm * var(--text-zoom, 1)) !important; }
+.cover-photo { max-width: calc(11cm * var(--text-zoom, 1)); max-height: calc(7cm * var(--text-zoom, 1)); margin: 0 auto 12px; border: 1px solid #d4af37; padding: 4px; }
