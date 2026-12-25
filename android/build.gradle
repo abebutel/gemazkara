@@ -17,6 +17,13 @@ buildscript {
 
 apply from: "variables.gradle"
 
+// Build files go outside the project folder. Google Drive syncs that folder and marks its
+// subfolders read-only, which stops builds with "Unable to delete directory".
+def buildFolder = new File(System.getProperty('user.home'), ".gradle/azkarapp-build/${Integer.toHexString(rootDir.path.hashCode())}")
+allprojects {
+    layout.buildDirectory = new File(buildFolder, project.name)
+}
+
 allprojects {
     repositories {
         google()
